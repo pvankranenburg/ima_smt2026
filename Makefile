@@ -2,7 +2,7 @@
 #
 #   make          build the library and the onsets2ima tool
 #   make example  build the example program (example.cpp)
-#   make test     build and check onsets2ima against the reference output
+#   make test     build and check onsets2ima and midi2ima.py against the reference output
 #   make clean    remove all build products
 #
 # Use another compiler with e.g.:  make CXX=clang++
@@ -35,7 +35,9 @@ example: example.cpp MetroWeights_Mazzola.h WeightSet.h MeterCollection.h Metrum
 
 test: onsets2ima
 	./onsets2ima examples/onsets.txt test_output.json
-	diff test_output.json examples/onsets.json && rm -f test_output.json && echo "test passed"
+	diff test_output.json examples/onsets.json && rm -f test_output.json && echo "onsets2ima test passed"
+	python3 midi2ima.py examples/example.mid -o test_output.json
+	diff test_output.json examples/example.json && rm -f test_output.json && echo "midi2ima.py test passed"
 
 clean:
 	rm -f *.o libIMACPP.a onsets2ima example test_output.json

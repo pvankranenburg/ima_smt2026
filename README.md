@@ -3,6 +3,14 @@
 A C++ library and command-line tool for **Inner Metric Analysis** (IMA) [1, 2] of a
 series of note onsets. It computes **metric weights** and **spectral weights**.
 
+The complete pipeline, from a MIDI file to a diagram:
+
+```sh
+make                                   # build onsets2ima (once)
+python3 midi2ima.py song.mid           # writes song.json
+# then open viewer/ima_viewer.html in a browser and load song.json
+```
+
 Originally coded in Java by Chris Dyer, ported to C++ by Peter van Kranenburg.
 
 ## Inner Metric Analysis in brief
@@ -32,7 +40,8 @@ Parameters:
 
 ## Building
 
-You need a C++11 compiler and `make`.
+You need a C++11 compiler and `make`, and Python 3.7 or newer for `midi2ima.py`
+(only the standard library is used).
 
 - **macOS:** `xcode-select --install` (installs clang and make)
 - **Linux (Debian/Ubuntu):** `sudo apt install build-essential`
@@ -42,7 +51,7 @@ Then, in this directory:
 
 ```sh
 make          # builds libIMACPP.a and onsets2ima
-make test     # checks the result against examples/onsets.json
+make test     # checks onsets2ima and midi2ima.py against the files in examples/
 make example  # builds the library example (example.cpp)
 make clean    # removes all build products
 ```
@@ -58,7 +67,7 @@ onsets2ima [-l L] [-p P] -onsets onset1 onset2 ... onsetN
 
 | option | meaning |
 |---|---|
-| `infile` | text file with one series of onsets per line, separated by spaces. Empty lines and text after `#` are ignored. |
+| `infile` | text file with one series of onsets per line, separated by spaces. Empty lines and text after `#` are ignored. `-` reads from stdin. |
 | `outfile.json` | output file; `-` writes to stdout |
 | `-onsets ...` | analyse the onsets given on the command line and write the JSON to stdout. Must come last. |
 | `-l L` | minimal length of a local meter (default 2, L ≥ 1) |
@@ -106,6 +115,92 @@ Examples:
 - `rawWeights` are the sums of *L*<sup>*p*</sup>. `weights` are the raw weights divided
   by their maximum within that series, so they lie between 0 and 1. If there are
   no local meters at all, every weight is 0.
+
+## From a MIDI file: midi2ima.py
+
+`midi2ima.py` extracts the note onsets from a Standard MIDI File, runs `onsets2ima`, and
+writes a JSON file that also contains the timing information of the MIDI file and the
+pitches at each onset.
+
+```sh
+python3 midi2ima.py song.mid                   # writes song.json
+python3 midi2ima.py song.mid -o result.json
+python3 midi2ima.py --list song.mid            # show the tracks
+python3 midi2ima.py --per-track song.mid       # one series per track
+python3 midi2ima.py --tracks 2,3 song.mid      # only tracks 2 and 3
+python3 midi2ima.py a.mid b.mid -o corpus.json # several files in one JSON file
+```
+
+| option | meaning |
+|---|---|
+| `-o FILE` | output file (`-` = stdout); default: the name of the first MIDI file with `.json` |
+| `-l L`, `-p P` | IMA parameters, as for `onsets2ima` |
+| `--tracks 1,3` | use only these tracks (numbered from 1, as shown by `--list`) |
+| `--per-track` | one series per track (default: all tracks merged into one series) |
+| `--include-drums` | also use notes on MIDI channel 10 (left out by default) |
+| `--quantize N` | snap onsets to a grid of 1/N notes, e.g. `16` for sixteenth notes, `24` for sixteenths plus eighth-note triplets |
+| `--list` | only list the tracks |
+| `--onsets2ima PATH` | location of `onsets2ima` (default: next to the script, or on the PATH) |
+
+How the MIDI file is turned into onsets:
+
+- Every note-on is an onset. Notes that start at the same time (chords, several tracks)
+  form one onset.
+- The **grid unit** is the largest number of ticks that divides all onsets and all time
+  signature positions. For example, sixteenth notes and eighth-note triplets at 480 ticks
+  per quarter note give a grid unit of 40 ticks (12 units per quarter note).
+- Onsets are counted from the start of the MIDI file, so bar lines stay in place.
+- **Performed MIDI files** (recorded from a keyboard) have onsets that are not exactly on a
+  grid. The grid then becomes very fine and the analysis is not meaningful. `midi2ima.py`
+  warns about this; use `--quantize`.
+- Files with SMPTE time division (time in seconds rather than beats) are not supported.
+
+The JSON file has the same structure as the output of `onsets2ima`, with three extra
+fields per series:
+
+```json
+{
+  "source": {"file": "song.mid", "label": "song.mid", "tracks": [2, 3], "trackNames": ["Melody", "Bass"]},
+  "timing": {
+    "ticksPerQuarter": 480,
+    "ticksPerUnit": 80,
+    "unitsPerQuarter": 6,
+    "timeSignatures": [
+      {"onset": 0, "numerator": 1, "denominator": 4},
+      {"onset": 6, "numerator": 3, "denominator": 4},
+      {"onset": 150, "numerator": 2, "denominator": 4}
+    ],
+    "tempos": [{"onset": 0, "bpm": 96}, {"onset": 150, "bpm": 120}]
+  },
+  "metricWeights": {...},
+  "spectralWeights": {...},
+  "notes": {
+    "pitches": [[67], [43, 68], [50, 55, 65], ...],
+    "names":   ["G4", "G2 G#4", "D3 G3 F4", ...]
+  }
+}
+```
+
+- All positions in `timing` are in grid units, like the onsets.
+- `timeSignatures` lists every time signature event. A short first bar (upbeat) appears as a
+  separate time signature, as above. If the MIDI file has no time signature, 4/4 is
+  assumed (`"assumed": true` and `"meterAssumed": true`).
+- `notes.pitches` holds the MIDI note numbers at each onset of `metricWeights.onsets`
+  (60 = C4); `notes.names` the same as note names.
+
+### Viewing the weights in a browser
+
+Open `viewer/ima_viewer.html` in a web browser. You can double-click it; no web server
+or internet connection is needed. Load a JSON file from `onsets2ima` with the file
+picker, by dropping it on the page, or by pasting its contents.
+
+For each series, the metric weights and the spectral weights are drawn as two bar
+charts on the same, horizontally scrollable time axis, with bar lines and beat lines.
+For files made with `midi2ima.py` the meter (including meter changes and an upbeat),
+the tempo and the pitches come from the file. For other files, set the time signature,
+the number of grid units per quarter note (e.g. 4 for sixteenth-note onsets) and the
+onset of the first full bar. Hover over the charts to see the values and notes, open
+*Table* to see all numbers, or use *Save PNG* to export a chart.
 
 ### Reading the output in Python
 
@@ -166,6 +261,8 @@ See `example.cpp`, and link with `-L. -lIMACPP`.
 | `MeterCollection.{h,cpp}`, `Metrum.{h,cpp}` | maximal local meters |
 | `MetroMath.h` | small number-theory helpers |
 | `onsets2ima.cpp` | the command-line tool |
+| `midi2ima.py` | MIDI file → onsets → `onsets2ima` → JSON with timing and pitches |
+| `viewer/ima_viewer.html` | the viewer (stand-alone web page) |
 | `example.cpp` | minimal library example |
 
 ## License

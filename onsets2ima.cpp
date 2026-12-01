@@ -53,6 +53,7 @@ void printHelp(std::ostream& out) {
         "\n"
         "  infile        text file with one series of onsets per line, separated\n"
         "                by spaces. Empty lines and text after '#' are ignored.\n"
+        "                '-' reads from stdin.\n"
         "  outfile.json  output file ('-' writes to stdout).\n"
         "  -onsets ...   analyse the onsets given on the command line and write\n"
         "                the result to stdout. Must be the last option.\n"
@@ -107,10 +108,15 @@ int parseOption(const std::string& name, int argc, const char* argv[], int& i, i
     return value;
 }
 
-// Read all series from a file. Stops with an error message on invalid input.
+// Read all series from a file ('-' = stdin). Stops with an error message on
+// invalid input.
 std::vector<Series> readSeries(const std::string& filename) {
-    std::ifstream in(filename.c_str());
-    if (!in) fail("cannot open input file '" + filename + "'");
+    std::ifstream file;
+    if (filename != "-") {
+        file.open(filename.c_str());
+        if (!file) fail("cannot open input file '" + filename + "'");
+    }
+    std::istream& in = (filename == "-") ? std::cin : file;
 
     std::vector<Series> result;
     std::string line;

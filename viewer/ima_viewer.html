@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMA viewer – metric weights and spectral weights</title>
+<!--
+  IMA viewer: visualizes the JSON output of onsets2ima (IMACPP).
+  Stand-alone: open this file directly in a browser; no web server or
+  internet connection needed. Part of IMACPP, GNU GPL v3 or later.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f3f3f1;      /* page */
+  --surface-1: #fcfcfb;      /* panels, chart surface */
+  --border: #e2e1dc;
+  --grid: #ebeae6;           /* horizontal gridlines */
+  --beat-line: #e4e3de;      /* beat lines */
+  --bar-line: #a8a7a1;       /* bar lines (start of a full bar) */
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #77766f;
+  --metric: #2a78d6;         /* metric weights */
+  --spectral: #eb6834;       /* spectral weights */
+  --note-mark: #52514e;
+  --hover: rgba(11, 11, 11, 0.45);
+  --focus: #2a78d6;
+  --error-bg: #fdecec;
+  --error-text: #8f1d1d;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface-0: #111110;
+    --surface-1: #1a1a19;
+    --border: #2f2f2c;
+    --grid: #282826;
+    --beat-line: #2c2c2a;
+    --bar-line: #6e6d67;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #96958d;
+    --metric: #3987e5;
+    --spectral: #d95926;
+    --note-mark: #c3c2b7;
+    --hover: rgba(240, 239, 236, 0.5);
+    --focus: #3987e5;
+    --error-bg: #3a1c1c;
+    --error-text: #f3b4b4;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 1400px; margin: 0 auto; padding: 20px 20px 60px; }
+h1 { font-size: 20px; margin: 0 0 4px; font-weight: 650; }
+.subtitle { color: var(--text-secondary); margin: 0 0 16px; }
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+}
+
+/* --- loading --- */
+.drop-zone {
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+}
+.drop-zone.dragging { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 8%, transparent); }
+.drop-zone .hint { color: var(--text-secondary); }
+details.paste { margin-top: 10px; }
+details.paste summary { cursor: pointer; color: var(--text-secondary); }
+textarea {
+  width: 100%; min-height: 120px; margin-top: 8px;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: var(--surface-0); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 8px;
+}
+button, select, input {
+  font: inherit; color: var(--text-primary);
+  background: var(--surface-0);
+  border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 8px;
+}
+button { cursor: pointer; }
+button:hover { border-color: var(--text-muted); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.error {
+  display: none; margin-top: 10px; padding: 8px 10px; border-radius: 6px;
+  background: var(--error-bg); color: var(--error-text);
+}
+.error.show { display: block; }
+.file-info { color: var(--text-secondary); margin-top: 8px; }
+
+/* --- controls (one row above the charts) --- */
+.controls {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px;
+  position: sticky; top: 0; z-index: 5;
+}
+.control { display: flex; flex-direction: column; gap: 3px; }
+.control > span { font-size: 12px; color: var(--text-secondary); }
+.control .row { display: flex; align-items: center; gap: 6px; }
+.control input[type=number] { width: 84px; font-variant-numeric: tabular-nums; }
+.control input.narrow { width: 60px; }
+.control .note { font-size: 12px; color: var(--text-muted); }
+.control input[type=range] { width: 180px; padding: 0; }
+.timesig { display: flex; align-items: center; gap: 4px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: transparent; padding: 4px 10px; }
+.seg button[aria-pressed=true] { background: var(--text-primary); color: var(--surface-1); }
+
+/* --- series panels --- */
+.panel { padding: 10px 12px 12px; }
+.panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 6px; }
+.panel-head h2 { font-size: 15px; margin: 0; font-weight: 650; }
+.panel-head .meta { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.panel-head .grow { flex: 1; }
+.panel-head button { font-size: 12px; padding: 2px 8px; }
+.chart-wrap { position: relative; }
+.chart-wrap canvas { position: absolute; top: 0; left: 0; display: block; }
+.scroller { position: relative; overflow-x: auto; overflow-y: hidden; z-index: 1; }
+.scroller .spacer { pointer-events: none; }
+details.table-view { margin-top: 8px; }
+details.table-view summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.table-host { max-height: 320px; overflow: auto; margin-top: 6px; border: 1px solid var(--border); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+th, td { padding: 3px 10px; text-align: right; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-secondary); font-weight: 600; }
+td.left, th.left { text-align: left; }
+tr.has-note td { color: var(--text-primary); }
+tr:not(.has-note) td { color: var(--text-muted); }
+
+#tooltip {
+  position: fixed; z-index: 20; pointer-events: none; display: none;
+  background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  padding: 8px 10px; font-size: 12px; line-height: 1.5;
+  font-variant-numeric: tabular-nums; min-width: 180px;
+}
+#tooltip .tt-head { font-weight: 650; margin-bottom: 2px; }
+#tooltip .tt-row { display: flex; align-items: center; gap: 6px; }
+#tooltip .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+#tooltip .muted { color: var(--text-muted); }
+
+.help { color: var(--text-secondary); font-size: 13px; }
+.help summary { cursor: pointer; }
+.help code { font-size: 12px; }
+.hidden { display: none !important; }
+.control input:disabled, .control select:disabled { opacity: 0.55; }
+.panel-head .source { color: var(--text-secondary); font-size: 12px; }
+.badge {
+  font-size: 11px; padding: 1px 6px; border-radius: 4px;
+  border: 1px solid var(--border); color: var(--text-secondary);
+}
+#tooltip .tt-sub { color: var(--text-secondary); margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>IMA viewer</h1>
+  <p class="subtitle">Metric weights and spectral weights from <code>onsets2ima</code> or <code>midi2ima.py</code> (Inner Metric Analysis)</p>
+
+  <section class="card">
+    <div class="drop-zone" id="dropZone">
+      <label><button type="button" id="pickBtn">Choose JSON file…</button></label>
+      <input type="file" id="fileInput" accept=".json,application/json" class="hidden">
+      <span class="hint">or drop the file on this page, or paste its contents (Ctrl/Cmd+V).</span>
+    </div>
+    <details class="paste">
+      <summary>Paste JSON text</summary>
+      <textarea id="pasteArea" placeholder='{"parameters": {"l": 2, "p": 2}, "series": [ ... ]}'></textarea>
+      <button type="button" id="pasteLoad">Show</button>
+    </details>
+    <div class="error" id="error" role="alert"></div>
+    <div class="file-info" id="fileInfo"></div>
+  </section>
+
+  <section class="card controls hidden" id="controls" aria-label="Display settings">
+    <div class="control hidden" id="meterSourceControl">
+      <span>Meter</span>
+      <div class="seg" role="group" aria-label="Meter">
+        <button type="button" id="fileMeterBtn" aria-pressed="true">From MIDI file</button>
+        <button type="button" id="manualMeterBtn" aria-pressed="false">Manual</button>
+      </div>
+    </div>
+    <div class="control">
+      <span>Time signature</span>
+      <div class="timesig">
+        <input type="number" id="num" class="narrow manual" min="1" step="1" value="4" aria-label="Time signature numerator">
+        <span aria-hidden="true">/</span>
+        <select id="den" class="manual" aria-label="Time signature denominator">
+          <option>1</option><option>2</option><option selected>4</option>
+          <option>8</option><option>16</option><option>32</option>
+        </select>
+      </div>
+    </div>
+    <div class="control">
+      <span>Grid units per quarter note</span>
+      <div class="row">
+        <input type="number" id="upq" class="manual" min="0.001" step="any" value="4">
+        <span class="note" id="upqNote"></span>
+      </div>
+    </div>
+    <div class="control">
+      <span>Onset of the first full bar</span>
+      <div class="row">
+        <input type="number" id="downbeat" class="manual" step="any" value="0">
+        <span class="note">(for an upbeat)</span>
+      </div>
+    </div>
+    <div class="control">
+      <span>Zoom: <span id="zoomLabel"></span></span>
+      <div class="row">
+        <input type="range" id="zoom" min="0" max="1000" step="1" aria-label="Zoom">
+        <button type="button" id="fitBtn" title="Fit the longest series in the window">Fit</button>
+      </div>
+    </div>
+    <div class="control">
+      <span>Weights</span>
+      <div class="seg" role="group" aria-label="Weights">
+        <button type="button" id="normBtn" aria-pressed="true">Normalized</button>
+        <button type="button" id="rawBtn" aria-pressed="false">Raw</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="panels"></div>
+
+  <section class="card help">
+    <details>
+      <summary>How to use</summary>
+      <p>Create a JSON file with <code>python3 midi2ima.py song.mid</code> (from a MIDI file) or
+        <code>onsets2ima onsets.txt result.json</code> (from a text file with onsets) and load it here.
+        For each series two bar charts are drawn on the same time axis:</p>
+      <ul>
+        <li><b>Metric weights</b>: one bar for each onset (note) of the series.</li>
+        <li><b>Spectral weights</b>: one bar for every point of the time grid between the first and
+          the last onset, also where there is no note. Small marks below the chart show where the notes are.</li>
+      </ul>
+      <p>Grey vertical lines mark the start of each bar; lighter lines mark the beats.
+        Files made with <code>midi2ima.py</code> contain the meter of the MIDI file, including meter changes
+        and a short first bar (upbeat); choose <i>Manual</i> to set the meter yourself.
+        For files without meter information, set the time signature, the number of grid units per quarter note
+        (for example 4 if the onsets are in sixteenth notes) and the onset of the first full bar.
+        An upbeat is bar 0.</p>
+      <p>Scroll the charts horizontally with a trackpad, the scroll bar, or Shift + mouse wheel.
+        Hover over the charts to see the values and the notes. <i>Save PNG</i> exports a whole series as an image.
+        <i>Table</i> lists all values.</p>
+      <p>All processing happens in your browser; the file is not uploaded anywhere.</p>
+    </details>
+  </section>
+</main>
+<div id="tooltip" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+// ---------------------------------------------------------------------------
+// Layout of one series canvas (CSS pixels)
+// ---------------------------------------------------------------------------
+const GUTTER = 64;          // left area with the y-axis labels
+const PAD = 16;             // space before the first and after the last onset
+const L = {
+  title1: 0,  chart1Top: 22,  chart1H: 120,
+  title2: 152, chart2Top: 174, chart2H: 120,
+  notesTop: 298, notesH: 7,
+  axisTop: 308,      // bar numbers
+  meterTop: 324,     // time signatures
+  height: 342,
+};
+const MIN_PXQ = 0.05, MAX_PXQ = 2000;   // zoom range: pixels per quarter note
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const state = {
+  params: null,
+  series: [],      // prepared series
+  panels: [],
+  settings: {
+    meterSource: "file",   // "file": meter from the JSON (midi2ima.py); "manual": the inputs
+    num: 4, den: 4, upq: 4, downbeat: 0,
+    pxq: 40,               // zoom: pixels per quarter note
+    raw: false,
+  },
+};
+let colors = {};
+
+const $ = (id) => document.getElementById(id);
+
+// ---------------------------------------------------------------------------
+// Loading
+// ---------------------------------------------------------------------------
+function showError(msg) {
+  const el = $("error");
+  el.textContent = msg;
+  el.classList.toggle("show", !!msg);
+}
+
+function loadText(text, sourceName) {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    showError("This is not valid JSON: " + e.message);
+    return;
+  }
+  let series;
+  try {
+    series = prepareData(data);
+  } catch (e) {
+    showError(e.message);
+    return;
+  }
+  showError("");
+  state.params = data.parameters || null;
+  state.series = series;
+  const p = state.params;
+  $("fileInfo").textContent =
+    (sourceName ? sourceName + " · " : "") + series.length + " series" +
+    (p ? " · parameters l = " + p.l + ", p = " + p.p : "");
+
+  // Defaults for the manual meter: from the first series with timing, or simple guesses.
+  const st = state.settings;
+  const timed = series.find((s) => s.timing);
+  if (timed) {
+    const ts = timed.timing.timeSignatures;
+    const main = ts.length > 1 && ts[1].onset - ts[0].onset < barLength(ts[1], timed.timing.unitsPerQuarter) ? ts[1] : ts[0];
+    st.num = main.numerator; st.den = main.denominator;
+    st.upq = timed.timing.unitsPerQuarter; st.downbeat = main.onset;
+  } else {
+    st.downbeat = series[0].first;
+  }
+  $("num").value = st.num; $("den").value = String(st.den); $("upq").value = st.upq; $("downbeat").value = st.downbeat;
+  const g = gcdOfSteps(series);
+  $("upqNote").textContent = g > 0 ? "smallest common step in the data: " + g : "";
+  $("meterSourceControl").classList.toggle("hidden", !timed);
+  setMeterSource(timed ? "file" : "manual", false);
+
+  $("controls").classList.remove("hidden");
+  buildPanels();
+  setPxq(initialPxq(), false);
+}
+
+function prepareData(data) {
+  if (!data || typeof data !== "object") throw new Error("Unexpected JSON: expected an object.");
+  // Accept {"series": [...]}, a bare array, or a single series object.
+  const list = Array.isArray(data) ? data : Array.isArray(data.series) ? data.series
+             : (data.metricWeights ? [data] : null);
+  if (!list) throw new Error('Unexpected JSON: no "series" found. Is this output of onsets2ima or midi2ima.py?');
+  if (list.length === 0) throw new Error("The file contains no series.");
+  return list.map((s, i) => prepareSeries(s, i));
+}
+
+function numArray(a, what) {
+  if (!Array.isArray(a)) throw new Error("Missing array: " + what);
+  for (const v of a) if (typeof v !== "number" || !isFinite(v)) throw new Error("Non-numeric value in " + what);
+  return a;
+}
+
+function normalizeArr(raw) {
+  let m = 0;
+  for (const v of raw) if (v > m) m = v;
+  return raw.map((v) => (m > 0 ? v / m : 0));
+}
+
+function prepareWeights(w, name, idx) {
+  if (!w) throw new Error("Series " + (idx + 1) + ": missing " + name);
+  const on = numArray(w.onsets, name + ".onsets");
+  let norm = w.weights != null ? numArray(w.weights, name + ".weights") : null;
+  let raw = w.rawWeights != null ? numArray(w.rawWeights, name + ".rawWeights") : null;
+  if (!norm && !raw) throw new Error("Series " + (idx + 1) + ": no weights in " + name);
+  if (!raw) raw = norm;
+  if (!norm) norm = normalizeArr(raw);
+  if (on.length !== norm.length || on.length !== raw.length)
+    throw new Error("Series " + (idx + 1) + ": " + name + " arrays have different lengths");
+  for (let i = 1; i < on.length; i++)
+    if (on[i] <= on[i - 1]) throw new Error("Series " + (idx + 1) + ": " + name + ".onsets are not increasing");
+  let maxRaw = 0;
+  for (const v of raw) if (v > maxRaw) maxRaw = v;
+  // smallest distance between two bars with a value (determines bar width)
+  let minGap = Infinity, prev = null;
+  for (let i = 0; i < on.length; i++) {
+    if (!(raw[i] > 0)) continue;
+    if (prev !== null && on[i] - prev < minGap) minGap = on[i] - prev;
+    prev = on[i];
+  }
+  return { on, norm, raw, maxRaw, minGap };
+}
+
+// Timing information written by midi2ima.py (optional).
+function prepareTiming(t, idx) {
+  if (!t || typeof t !== "object") return null;
+  const upq = +t.unitsPerQuarter;
+  if (!(upq > 0)) return null;
+  const ts = (Array.isArray(t.timeSignatures) ? t.timeSignatures : [])
+    .filter((x) => x && isFinite(x.onset) && x.numerator > 0 && [1, 2, 4, 8, 16, 32, 64].includes(x.denominator))
+    .sort((a, b) => a.onset - b.onset);
+  if (ts.length === 0) ts.push({ onset: 0, numerator: 4, denominator: 4, assumed: true });
+  const tempos = (Array.isArray(t.tempos) ? t.tempos : [])
+    .filter((x) => x && isFinite(x.onset) && x.bpm > 0)
+    .sort((a, b) => a.onset - b.onset);
+  return {
+    unitsPerQuarter: upq,
+    ticksPerQuarter: t.ticksPerQuarter, ticksPerUnit: t.ticksPerUnit,
+    timeSignatures: ts, tempos,
+    meterAssumed: !!t.meterAssumed, quantizedTo: t.quantizedTo,
+    sections: buildSections(ts, upq),
+    tempoMap: buildTempoMap(tempos, upq),
+  };
+}
+
+function prepareSeries(s, idx) {
+  const m = prepareWeights(s.metricWeights, "metricWeights", idx);
+  const sp = prepareWeights(s.spectralWeights, "spectralWeights", idx);
+  if (m.on.length + sp.on.length === 0) throw new Error("Series " + (idx + 1) + " has no onsets");
+  let names = null;
+  if (s.notes && Array.isArray(s.notes.pitches) && s.notes.pitches.length === m.on.length)
+    names = s.notes.pitches.map((ps) => (Array.isArray(ps) ? ps.map(noteName).join(" ") : ""));
+  const src = s.source || null;
+  return {
+    label: src && src.label ? String(src.label) : s.line != null ? "Line " + s.line : "Series " + (idx + 1),
+    source: src,
+    timing: prepareTiming(s.timing, idx),
+    noteNames: names,
+    m, sp,
+    minGap: Math.min(m.minGap, sp.minGap),
+    first: Math.min(...[m.on[0], sp.on[0]].filter((v) => v !== undefined)),
+    last: Math.max(...[m.on[m.on.length - 1], sp.on[sp.on.length - 1]].filter((v) => v !== undefined)),
+  };
+}
+
+function noteName(p) {
+  const n = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  return Number.isInteger(p) ? n[((p % 12) + 12) % 12] + (Math.floor(p / 12) - 1) : String(p);
+}
+
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a; }
+function gcdOfSteps(series) {
+  let g = 0;
+  for (const s of series) {
+    const on = s.m.on;
+    for (let i = 1; i < on.length && g !== 1; i++)
+      if (Number.isInteger(on[i]) && Number.isInteger(on[i - 1])) g = gcd(g, on[i] - on[i - 1]);
+  }
+  return g;
+}
+
+// File picker, drag and drop, paste
+$("pickBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (f) f.text().then((t) => loadText(t, f.name));
+  e.target.value = "";
+});
+let dragDepth = 0;
+document.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; $("dropZone").classList.add("dragging"); });
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dropZone").classList.remove("dragging"); } });
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dragDepth = 0;
+  $("dropZone").classList.remove("dragging");
+  const f = e.dataTransfer.files[0];
+  if (f) f.text().then((t) => loadText(t, f.name));
+  else {
+    const t = e.dataTransfer.getData("text/plain");
+    if (t) loadText(t, "");
+  }
+});
+document.addEventListener("paste", (e) => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "textarea" || tag === "input") return;
+  const t = e.clipboardData.getData("text/plain");
+  if (t && t.trim()) { e.preventDefault(); loadText(t, "pasted text"); }
+});
+$("pasteLoad").addEventListener("click", () => loadText($("pasteArea").value, "pasted text"));
+
+// ---------------------------------------------------------------------------
+// Meter: a list of sections, each with one time signature.
+//   anchor   : onset of a bar line in this section (its first bar line)
+//   start/end: the section covers onsets in [start, end)
+//   beat, bar: lengths in grid units
+//   firstBar : number of the bar that starts at 'anchor'
+// ---------------------------------------------------------------------------
+function barLength(ts, upq) { return ts.numerator * (upq * 4) / ts.denominator; }
+
+function buildSections(timeSigs, upq) {
+  const secs = timeSigs.map((ts, i) => ({
+    anchor: ts.onset,
+    start: i === 0 ? -Infinity : ts.onset,
+    end: i + 1 < timeSigs.length ? timeSigs[i + 1].onset : Infinity,
+    num: ts.numerator, den: ts.denominator,
+    beat: (upq * 4) / ts.denominator,
+    bar: barLength(ts, upq),
+    assumed: !!ts.assumed,
+    firstBar: 1,
+  }));
+  // A first section of exactly one bar that is shorter than the bar of the
+  // next section is an upbeat: bar 0.
+  if (secs.length > 1 && Math.abs(secs[0].end - secs[0].anchor - secs[0].bar) < 1e-9 && secs[0].bar < secs[1].bar)
+    secs[0].firstBar = 0;
+  for (let i = 1; i < secs.length; i++) {
+    const prev = secs[i - 1];
+    secs[i].firstBar = prev.firstBar + Math.ceil((secs[i].anchor - prev.anchor) / prev.bar - 1e-9);
+  }
+  return secs;
+}
+
+function useFileMeter(s) { return state.settings.meterSource === "file" && !!s.timing; }
+
+function sectionsOf(s) {
+  if (useFileMeter(s)) return s.timing.sections;
+  const st = state.settings;
+  if (!(st.num > 0 && st.upq > 0)) return null;
+  const beat = (st.upq * 4) / st.den;
+  return [{ anchor: st.downbeat, start: -Infinity, end: Infinity, num: st.num, den: st.den,
+            beat, bar: beat * st.num, firstBar: 1 }];
+}
+
+function upqOf(s) {
+  if (useFileMeter(s)) return s.timing.unitsPerQuarter;
+  return state.settings.upq > 0 ? state.settings.upq : 1;
+}
+function ppuOf(s) { return state.settings.pxq / upqOf(s); }   // pixels per grid unit
+
+function sectionAt(secs, onset) {
+  let k = 0;
+  while (k + 1 < secs.length && secs[k + 1].start <= onset) k++;
+  return secs[k];
+}
+
+function positionText(s, onset) {
+  const secs = sectionsOf(s);
+  if (!secs) return "";
+  const sec = sectionAt(secs, onset);
+  const k = Math.floor((onset - sec.anchor) / sec.bar + 1e-9);
+  const beat = (onset - (sec.anchor + k * sec.bar)) / sec.beat + 1;
+  const b = Math.abs(beat - Math.round(beat)) < 1e-9 ? String(Math.round(beat)) : String(+beat.toFixed(3));
+  return "bar " + (sec.firstBar + k) + ", beat " + b;
+}
+
+// Tempo map: seconds at each tempo change, so that onsets can be converted to seconds.
+function buildTempoMap(tempos, upq) {
+  if (!tempos.length) return null;
+  const map = [];
+  let sec = 0, prev = null;
+  for (const t of tempos) {
+    if (prev) sec += ((t.onset - prev.onset) / upq) * 60 / prev.bpm;
+    map.push({ onset: t.onset, bpm: t.bpm, sec });
+    prev = t;
+  }
+  return map;
+}
+function secondsAt(s, onset) {
+  const tm = s.timing && s.timing.tempoMap;
+  if (!tm) return null;
+  let k = 0;
+  while (k + 1 < tm.length && tm[k + 1].onset <= onset) k++;
+  const t = tm[k];
+  return t.sec + ((onset - t.onset) / s.timing.unitsPerQuarter) * 60 / t.bpm;
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+function readSettings() {
+  const st = state.settings;
+  const num = parseInt($("num").value, 10);
+  const upq = parseFloat($("upq").value);
+  const db = parseFloat($("downbeat").value);
+  keepCentres(() => {
+    st.num = num > 0 ? num : 0;
+    st.den = parseInt($("den").value, 10);
+    st.upq = upq > 0 ? upq : 0;
+    st.downbeat = isFinite(db) ? db : 0;
+  });
+  meterChanged();
+}
+["num", "den", "upq", "downbeat"].forEach((id) => $(id).addEventListener("input", readSettings));
+
+function setMeterSource(src, redraw = true) {
+  const st = state.settings;
+  const apply = () => { st.meterSource = src; };
+  if (redraw) keepCentres(apply); else apply();
+  $("fileMeterBtn").setAttribute("aria-pressed", String(src === "file"));
+  $("manualMeterBtn").setAttribute("aria-pressed", String(src === "manual"));
+  // The manual inputs are only used when the meter is not taken from the file.
+  const allTimed = state.series.length > 0 && state.series.every((s) => s.timing);
+  document.querySelectorAll(".manual").forEach((el) => (el.disabled = src === "file" && allTimed));
+  $("upqNote").classList.toggle("hidden", src === "file" && allTimed);
+  if (redraw) meterChanged();
+}
+$("fileMeterBtn").addEventListener("click", () => setMeterSource("file"));
+$("manualMeterBtn").addEventListener("click", () => setMeterSource("manual"));
+
+function meterChanged() {
+  $("zoomLabel").textContent = zoomText();
+  state.panels.forEach((p) => { updateHead(p); if (p.tableBuilt) buildTable(p); });
+  redrawAll();
+}
+
+function pxqToSlider(v) { return Math.round((Math.log(v / MIN_PXQ) / Math.log(MAX_PXQ / MIN_PXQ)) * 1000); }
+function sliderToPxq(v) { return MIN_PXQ * Math.pow(MAX_PXQ / MIN_PXQ, v / 1000); }
+function fmtPx(v) { return v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toPrecision(2); }
+function zoomText() { return fmtPx(state.settings.pxq) + " px per quarter note"; }
+
+function availableWidth() {
+  const p = state.panels[0];
+  const w = p ? p.scroller.clientWidth : document.body.clientWidth - 80;
+  return Math.max(200, w - GUTTER - 2 * PAD);
+}
+// Length of the longest series, in quarter notes.
+function longestQuarters() { return Math.max(1e-9, ...state.series.map((s) => (s.last - s.first) / upqOf(s))); }
+function fitPxq() { return clamp(availableWidth() / longestQuarters(), MIN_PXQ, MAX_PXQ); }
+// Fit the longest series in the window, but keep a quarter note between 10 and 80 px.
+function initialPxq() { return clamp(fitPxq(), 10, 80); }
+
+// Run fn (which changes the horizontal scale) while keeping the onset at the
+// centre of each chart in place.
+function keepCentres(fn) {
+  const centres = state.panels.map((p) =>
+    (p.scroller.scrollLeft + p.scroller.clientWidth / 2 - GUTTER - PAD) / ppuOf(p.s));
+  fn();
+  state.panels.forEach((p, i) => {
+    updateSpacer(p);
+    p.scroller.scrollLeft = centres[i] * ppuOf(p.s) + GUTTER + PAD - p.scroller.clientWidth / 2;
+  });
+}
+
+function setPxq(v, keep = true) {
+  v = clamp(v, MIN_PXQ, MAX_PXQ);
+  const apply = () => { state.settings.pxq = v; };
+  if (keep) keepCentres(apply);
+  else { apply(); state.panels.forEach(updateSpacer); }
+  $("zoom").value = pxqToSlider(v);
+  $("zoomLabel").textContent = zoomText();
+  redrawAll();
+}
+$("zoom").addEventListener("input", (e) => setPxq(sliderToPxq(+e.target.value)));
+$("fitBtn").addEventListener("click", () => { setPxq(fitPxq(), false); state.panels.forEach((p) => (p.scroller.scrollLeft = 0)); });
+
+function setRaw(raw) {
+  state.settings.raw = raw;
+  $("normBtn").setAttribute("aria-pressed", String(!raw));
+  $("rawBtn").setAttribute("aria-pressed", String(raw));
+  state.panels.forEach((p) => { if (p.tableBuilt) buildTable(p); });
+  redrawAll();
+}
+$("normBtn").addEventListener("click", () => setRaw(false));
+$("rawBtn").addEventListener("click", () => setRaw(true));
+
+// ---------------------------------------------------------------------------
+// Panels
+// ---------------------------------------------------------------------------
+let visibilityObserver = null;
+let resizeObserver = null;
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function buildPanels() {
+  const host = $("panels");
+  host.textContent = "";
+  if (visibilityObserver) visibilityObserver.disconnect();
+  if (resizeObserver) resizeObserver.disconnect();
+  visibilityObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const p = e.target.__panel;
+      p.visible = e.isIntersecting;
+      if (p.visible) requestDraw(p);
+    }
+  }, { rootMargin: "200px" });
+  resizeObserver = new ResizeObserver((entries) => {
+    for (const e of entries) requestDraw(e.target.__panel);
+  });
+
+  state.panels = state.series.map((s) => {
+    const sec = el("section", "card panel");
+    const head = el("div", "panel-head");
+    const h2 = el("h2", null, s.label);
+    const info = el("span", "source");
+    const meta = el("span", "meta");
+    const grow = el("span", "grow");
+    const png = el("button", null, "Save PNG");
+    png.type = "button";
+    head.append(h2, info, meta, grow, png);
+
+    const wrap = el("div", "chart-wrap");
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Metric weights and spectral weights of " + s.label + ". Use the table below for the values.");
+    const scroller = el("div", "scroller");
+    const spacer = el("div", "spacer");
+    spacer.style.height = L.height + "px";
+    scroller.appendChild(spacer);
+    wrap.append(canvas, scroller);
+
+    const det = el("details", "table-view");
+    const tableHost = el("div", "table-host");
+    det.append(el("summary", null, "Table"), tableHost);
+
+    sec.append(head, wrap, det);
+    host.appendChild(sec);
+
+    const p = { s, sec, canvas, scroller, spacer, tableHost, info, meta, visible: false, hover: null, pending: false, tableBuilt: false };
+    sec.__panel = p;
+    scroller.__panel = p;
+    scroller.addEventListener("scroll", () => requestDraw(p), { passive: true });
+    scroller.addEventListener("mousemove", (e) => onHover(p, e));
+    scroller.addEventListener("mouseleave", () => { p.hover = null; hideTooltip(); requestDraw(p); });
+    png.addEventListener("click", () => exportPng(p));
+    det.addEventListener("toggle", () => { if (det.open && !p.tableBuilt) buildTable(p); });
+    visibilityObserver.observe(sec);
+    resizeObserver.observe(scroller);
+    updateSpacer(p);
+    updateHead(p);
+    return p;
+  });
+}
+
+// Source and timing information in the panel header.
+function updateHead(p) {
+  const s = p.s, src = s.source, t = s.timing;
+  const names = src && Array.isArray(src.trackNames) ? src.trackNames.filter(Boolean) : [];
+  p.info.textContent = names.length ? names.join(", ") : "";
+  const parts = [s.m.on.length + " onsets", "grid " + fmtNum(s.sp.on[0]) + "–" + fmtNum(s.sp.on[s.sp.on.length - 1]) +
+                 " (" + s.sp.on.length + " points)"];
+  if (t) {
+    if (t.ticksPerQuarter) parts.push(t.ticksPerQuarter + " ticks per quarter, grid unit " + t.ticksPerUnit + " ticks");
+    parts.push(fmtNum(t.unitsPerQuarter) + " units per quarter");
+    const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+    if (t.tempos.length) parts.push(fmtNum(t.tempos[0].bpm) + " bpm" + (t.tempos.length > 1 ? " (" + plural(t.tempos.length - 1, "tempo change") + ")" : ""));
+    if (t.timeSignatures.length > 1) parts.push(plural(t.timeSignatures.length - 1, "meter change"));
+  }
+  parts.push("max raw metric weight " + fmtNum(s.m.maxRaw) + ", spectral weight " + fmtNum(s.sp.maxRaw));
+  p.meta.textContent = parts.join(" · ");
+  p.meta.querySelectorAll(".badge").forEach((b) => b.remove());
+  const badges = [];
+  if (t && t.meterAssumed && useFileMeter(s)) badges.push("no time signature in the MIDI file: 4/4 assumed");
+  if (t && t.quantizedTo) badges.push("quantized to 1/" + t.quantizedTo + " notes");
+  if (!t && state.settings.meterSource === "file" && state.series.some((x) => x.timing)) badges.push("no meter in the file: manual settings used");
+  for (const b of badges) { p.meta.append(" "); p.meta.appendChild(el("span", "badge", b)); }
+}
+
+function totalWidth(s) { return GUTTER + 2 * PAD + (s.last - s.first) * ppuOf(s); }
+function updateSpacer(p) { p.spacer.style.width = Math.ceil(totalWidth(p.s)) + "px"; }
+
+function requestDraw(p) {
+  if (p.pending || !p.visible) return;
+  p.pending = true;
+  requestAnimationFrame(() => { p.pending = false; drawPanel(p); });
+}
+function redrawAll() { state.panels.forEach(requestDraw); }
+
+function drawPanel(p) {
+  const w = p.scroller.clientWidth;
+  if (w <= 0) return;
+  const dpr = window.devicePixelRatio || 1;
+  const c = p.canvas;
+  if (c.width !== Math.round(w * dpr) || c.height !== Math.round(L.height * dpr)) {
+    c.width = Math.round(w * dpr);
+    c.height = Math.round(L.height * dpr);
+    c.style.width = w + "px";
+    c.style.height = L.height + "px";
+  }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSeries(ctx, p.s, w, p.scroller.scrollLeft, p.hover, dpr);
+}
+
+// ---------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------
+function readColors() {
+  const cs = getComputedStyle(document.documentElement);
+  const g = (n) => cs.getPropertyValue(n).trim();
+  colors = {
+    surface: g("--surface-1"), grid: g("--grid"), beat: g("--beat-line"), bar: g("--bar-line"),
+    text: g("--text-primary"), text2: g("--text-secondary"), muted: g("--text-muted"),
+    metric: g("--metric"), spectral: g("--spectral"), note: g("--note-mark"), hover: g("--hover"),
+  };
+}
+readColors();
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); redrawAll(); });
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function lowerBound(a, x) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < x) lo = m + 1; else hi = m; } return lo; }
+function fmtNum(v) {
+  if (Number.isInteger(v)) return String(v);
+  return String(+v.toPrecision(6));
+}
+const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+
+// Nice y-axis scale: top value and tick values.
+function yScale(maxV, raw) {
+  if (!raw) return { top: 1, ticks: [0, 0.5, 1] };
+  if (!(maxV > 0)) return { top: 1, ticks: [0, 1] };
+  const rough = maxV / 3;
+  const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+  const n = rough / pow;
+  const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * pow;
+  const top = Math.ceil(maxV / step - 1e-9) * step;
+  const ticks = [];
+  for (let v = 0; v <= top + step / 2; v += step) ticks.push(+v.toPrecision(10));
+  return { top, ticks };
+}
+
+// Draws one series. viewLeft is the horizontal scroll offset; width the
+// visible width in CSS pixels. Used for the screen and for PNG export.
+function drawSeries(ctx, s, width, viewLeft, hover, dpr) {
+  const st = state.settings, ppu = ppuOf(s), C = colors;
+  const toX = (on) => GUTTER + PAD + (on - s.first) * ppu - viewLeft;
+  const toOn = (x) => (x - GUTTER - PAD + viewLeft) / ppu + s.first;
+  const snap = (x) => Math.round(x * dpr) / dpr;
+  const vline = (x, y0, y1) => ctx.fillRect(snap(x) - 0.5, y0, 1, y1 - y0);
+  const hline = (x0, x1, y) => ctx.fillRect(x0, snap(y) - 0.5, x1 - x0, 1);
+  const visFrom = toOn(GUTTER) - 1, visTo = toOn(width) + 1;
+
+  ctx.fillStyle = C.surface;
+  ctx.fillRect(0, 0, width, L.height);
+
+  const charts = [
+    { w: s.m, top: L.chart1Top, h: L.chart1H, color: C.metric, title: "Metric weights", titleY: L.title1 },
+    { w: s.sp, top: L.chart2Top, h: L.chart2H, color: C.spectral, title: "Spectral weights", titleY: L.title2 },
+  ];
+  for (const ch of charts) ch.scale = yScale(ch.w.maxRaw, st.raw);
+
+  // ---- data area (clipped right of the gutter) ----
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(GUTTER, 0, width - GUTTER, L.height);
+  ctx.clip();
+
+  // horizontal gridlines
+  ctx.fillStyle = C.grid;
+  for (const ch of charts)
+    for (const t of ch.scale.ticks) hline(GUTTER, width, ch.top + ch.h - (t / ch.scale.top) * ch.h);
+
+  // beat lines and bar lines, per meter section
+  const secs = sectionsOf(s);
+  const barLabels = [];     // [x, bar number]
+  const meterLabels = [];   // [x, "3/4"] where the meter changes
+  if (secs) {
+    for (let si = 0; si < secs.length; si++) {
+      const sec = secs[si];
+      const lo = Math.max(visFrom, s.first, sec.start);
+      const hi = Math.min(visTo, s.last, sec.end - 1e-9);
+      // time signature at the start of the section (or at the start of the
+      // series if the section starts earlier)
+      const at = Math.max(sec.anchor, s.first);
+      if (at < sec.end && at >= visFrom - 1 && at <= Math.min(visTo, s.last))
+        meterLabels.push([toX(at), sec.num + "/" + sec.den]);
+      if (hi < lo) continue;
+      if (sec.beat * ppu >= 6) {
+        ctx.fillStyle = C.beat;
+        const k0 = Math.ceil((lo - sec.anchor) / sec.beat - 1e-9);
+        const k1 = Math.floor((hi - sec.anchor) / sec.beat + 1e-9);
+        for (let k = k0; k <= k1; k++) {
+          if (((k % sec.num) + sec.num) % sec.num === 0) continue;   // a bar line is drawn there
+          const x = toX(sec.anchor + k * sec.beat);
+          vline(x, L.chart1Top, L.chart1Top + L.chart1H);
+          vline(x, L.chart2Top, L.chart2Top + L.chart2H);
+        }
+      }
+      if (sec.bar * ppu >= 3) {
+        ctx.fillStyle = C.bar;
+        const k0 = Math.ceil((lo - sec.anchor) / sec.bar - 1e-9);
+        const k1 = Math.floor((hi - sec.anchor) / sec.bar + 1e-9);
+        // label every n-th bar so that labels are at least ~40 px apart
+        const steps = [1, 2, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
+        const every = steps.find((n) => n * sec.bar * ppu >= 40) || 10000;
+        for (let k = k0; k <= k1; k++) {
+          const x = toX(sec.anchor + k * sec.bar);
+          vline(x, L.chart1Top, L.notesTop + L.notesH);
+          const barNo = sec.firstBar + k;
+          if (k === 0 || ((barNo - 1) % every + every) % every === 0) barLabels.push([x, String(barNo)]);
+        }
+      } else if (sec.anchor >= lo && sec.anchor <= hi && secs.length > 1) {
+        ctx.fillStyle = C.bar;
+        vline(toX(sec.anchor), L.chart1Top, L.notesTop + L.notesH);
+      }
+    }
+  }
+
+  // bars
+  const spacing = s.minGap * ppu;   // px between the closest two bars
+  for (const ch of charts) drawBars(ctx, ch, toX, visFrom, visTo, width, spacing, dpr);
+
+  // note marks below the spectral weights
+  ctx.fillStyle = C.note;
+  {
+    const on = s.m.on;
+    let lastPx = -1;
+    for (let i = lowerBound(on, visFrom); i < on.length && on[i] <= visTo; i++) {
+      const x = snap(toX(on[i]));
+      if (x - lastPx < 1 / dpr) continue;
+      lastPx = x;
+      ctx.fillRect(x - (spacing >= 4 ? 1 : 0.5), L.notesTop, spacing >= 4 ? 2 : 1, L.notesH);
+    }
+  }
+
+  // bar numbers, skipping labels that would overlap the previous one
+  ctx.textBaseline = "top";
+  ctx.textAlign = "left";
+  ctx.font = "11px " + FONT;
+  ctx.fillStyle = C.muted;
+  let lastEnd = -Infinity;
+  barLabels.sort((a, b) => a[0] - b[0]);
+  for (const [x, text] of barLabels) {
+    if (x + 3 < lastEnd + 4) continue;
+    ctx.fillText(text, snap(x) + 3, L.axisTop + 3);
+    lastEnd = x + 3 + ctx.measureText(text).width;
+  }
+
+  // time signatures at the start of each meter section
+  ctx.font = "600 11px " + FONT;
+  ctx.fillStyle = C.text2;
+  lastEnd = -Infinity;
+  for (const [x, text] of meterLabels) {
+    const tx = Math.max(snap(x) + 3, lastEnd + 6);   // shift right instead of overlapping
+    ctx.fillText(text, tx, L.meterTop + 3);
+    lastEnd = tx + ctx.measureText(text).width;
+  }
+
+  // hover crosshair
+  if (hover != null) {
+    ctx.fillStyle = C.hover;
+    vline(toX(hover), L.chart1Top, L.notesTop + L.notesH);
+  }
+  ctx.restore();
+
+  // ---- gutter: y-axis labels ----
+  ctx.fillStyle = C.surface;
+  ctx.fillRect(0, 0, GUTTER, L.height);
+  ctx.font = "11px " + FONT;
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = C.muted;
+  for (const ch of charts)
+    for (const t of ch.scale.ticks) {
+      const y = ch.top + ch.h - (t / ch.scale.top) * ch.h;
+      ctx.fillText(fmtNum(t), GUTTER - 8, clamp(y, ch.top + 5, ch.top + ch.h - 4));
+    }
+  ctx.textBaseline = "top";
+  ctx.fillText("bar", GUTTER - 8, L.axisTop + 3);
+  ctx.fillText("meter", GUTTER - 8, L.meterTop + 3);
+
+  // chart titles (stay in place while scrolling), with a swatch
+  ctx.font = "600 12px " + FONT;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  for (const ch of charts) {
+    const label = ch.title + (st.raw ? " (raw)" : " (normalized)");
+    const tw = ctx.measureText(label).width;
+    const x = GUTTER + 4, y = ch.titleY + 10;
+    ctx.fillStyle = C.surface;
+    ctx.fillRect(x - 4, ch.titleY + 1, tw + 26, 18);
+    ctx.fillStyle = ch.color;
+    roundRectPath(ctx, x, y - 5, 10, 10, 2);
+    ctx.fill();
+    ctx.fillStyle = C.text2;
+    ctx.fillText(label, x + 16, y);
+  }
+}
+
+// Bars of one chart. Wide bars: up to 24 px, at least 2 px apart, 4 px
+// rounded top. The width follows from the smallest distance between two bars
+// with a value (in both charts, so the bars have the same width). When bars
+// would be thinner than ~3 px, draw one column per pixel with the maximum
+// value in that column.
+function drawBars(ctx, ch, toX, visFrom, visTo, width, spacing, dpr) {
+  const on = ch.w.on, vals = state.settings.raw ? ch.w.raw : ch.w.norm;
+  const top = ch.scale.top, base = ch.top + ch.h;
+  const i0 = lowerBound(on, visFrom);
+  ctx.fillStyle = ch.color;
+  if (spacing >= 3) {
+    const bw = Math.min(24, Math.max(1, spacing - 2));
+    const r = bw >= 6 ? Math.min(4, bw / 2) : 0;
+    ctx.beginPath();
+    for (let i = i0; i < on.length && on[i] <= visTo; i++) {
+      const v = vals[i];
+      if (!(v > 0)) continue;
+      const h = Math.max(1, (v / top) * ch.h);
+      const x = toX(on[i]) - bw / 2;
+      if (r > 0) topRoundedRectPath(ctx, x, base - h, bw, h, r);
+      else ctx.rect(x, base - h, bw, h);
+    }
+    ctx.fill();
+  } else {
+    const cols = Math.ceil(width * dpr);
+    const colMax = new Float32Array(cols);
+    for (let i = i0; i < on.length && on[i] <= visTo; i++) {
+      const c = Math.floor(toX(on[i]) * dpr);
+      if (c >= 0 && c < cols && vals[i] > colMax[c]) colMax[c] = vals[i];
+    }
+    const cw = Math.max(1, Math.round(dpr)) / dpr;
+    for (let c = 0; c < cols; c++) {
+      const v = colMax[c];
+      if (!(v > 0)) continue;
+      const h = Math.max(1, (v / top) * ch.h);
+      ctx.fillRect(c / dpr, base - h, cw, h);
+    }
+  }
+}
+
+function topRoundedRectPath(ctx, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h);
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath();
+}
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+// ---------------------------------------------------------------------------
+// Hover tooltip
+// ---------------------------------------------------------------------------
+function valueAt(w, onset) {
+  const i = lowerBound(w.on, onset);
+  return i < w.on.length && w.on[i] === onset ? i : -1;
+}
+
+// Nearest note within 'reach' grid units; otherwise the nearest grid point
+// with a spectral weight > 0 within reach; otherwise the nearest grid point.
+function nearest(on, x, ok) {
+  let best = -1, bestD = Infinity;
+  const i = lowerBound(on, x);
+  for (let j = i - 1; j >= 0; j--) { if (x - on[j] >= bestD) break; if (ok(j)) { best = j; bestD = x - on[j]; break; } }
+  for (let j = i; j < on.length; j++) { if (on[j] - x >= bestD) break; if (ok(j)) { best = j; bestD = on[j] - x; break; } }
+  return best;
+}
+function snapOnset(s, x, reach) {
+  const mi = nearest(s.m.on, x, () => true);
+  if (mi >= 0 && Math.abs(s.m.on[mi] - x) <= reach) return s.m.on[mi];
+  const si = nearest(s.sp.on, x, (j) => s.sp.raw[j] > 0);
+  if (si >= 0 && Math.abs(s.sp.on[si] - x) <= reach) return s.sp.on[si];
+  const gi = nearest(s.sp.on, x, () => true);
+  return gi >= 0 ? s.sp.on[gi] : Math.round(x);
+}
+
+function fmtSeconds(sec) {
+  if (sec == null) return "";
+  const m = Math.floor(sec / 60), r = sec - 60 * m;
+  return (m > 0 ? m + ":" + (r < 10 ? "0" : "") + r.toFixed(2) : r.toFixed(2)) + " s";
+}
+
+function onHover(p, e) {
+  const s = p.s;
+  const rect = p.scroller.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  if (mx < GUTTER || my > L.height) { p.hover = null; hideTooltip(); requestDraw(p); return; }
+  const ppu = ppuOf(s);
+  const x = (mx - GUTTER - PAD + p.scroller.scrollLeft) / ppu + s.first;
+  const onset = snapOnset(s, x, 8 / ppu);
+  p.hover = onset;
+  requestDraw(p);
+
+  const mi = valueAt(s.m, onset), si = valueAt(s.sp, onset);
+  const tt = $("tooltip");
+  tt.textContent = "";
+  const pos = positionText(s, onset);
+  tt.appendChild(el("div", "tt-head", "Onset " + fmtNum(onset) + (pos ? " · " + pos : "")));
+  const sub = [];
+  const secs = sectionsOf(s);
+  if (secs && secs.length > 1) { const sec = sectionAt(secs, onset); sub.push(sec.num + "/" + sec.den); }
+  const sec = secondsAt(s, onset);
+  if (sec != null) sub.push(fmtSeconds(sec));
+  if (mi >= 0 && s.noteNames) sub.push("notes: " + s.noteNames[mi]);
+  if (sub.length) tt.appendChild(el("div", "tt-sub", sub.join(" · ")));
+  const row = (color, label, idx, w) => {
+    const r = el("div", "tt-row");
+    const sw = el("span", "sw");
+    sw.style.background = color;
+    const t = el("span");
+    if (idx >= 0) t.textContent = label + ": " + fmtNum(+w.norm[idx].toFixed(4)) + " (raw " + fmtNum(w.raw[idx]) + ")";
+    else { t.textContent = label + ": no note"; t.className = "muted"; }
+    r.append(sw, t);
+    tt.appendChild(r);
+  };
+  row(colors.metric, "Metric weight", mi, s.m);
+  row(colors.spectral, "Spectral weight", si, s.sp);
+  tt.style.display = "block";
+  const tw = tt.offsetWidth, th = tt.offsetHeight;
+  let tx = e.clientX + 14, ty = e.clientY + 14;
+  if (tx + tw > window.innerWidth - 8) tx = e.clientX - tw - 14;
+  if (ty + th > window.innerHeight - 8) ty = e.clientY - th - 14;
+  tt.style.left = tx + "px";
+  tt.style.top = ty + "px";
+}
+function hideTooltip() { $("tooltip").style.display = "none"; }
+
+// ---------------------------------------------------------------------------
+// Table view
+// ---------------------------------------------------------------------------
+const MAX_TABLE_ROWS = 5000;
+function buildTable(p) {
+  const s = p.s, raw = state.settings.raw;
+  const hasTime = !!(s.timing && s.timing.tempoMap);
+  const table = document.createElement("table");
+  const thead = table.createTHead().insertRow();
+  const heads = [["Onset", false], ["Position", true]];
+  if (hasTime) heads.push(["Time", false]);
+  heads.push([s.noteNames ? "Notes" : "Note", true],
+             [raw ? "Metric weight (raw)" : "Metric weight", false],
+             [raw ? "Spectral weight (raw)" : "Spectral weight", false]);
+  for (const [h, left] of heads) {
+    const th = el("th", left ? "left" : null, h);
+    thead.appendChild(th);
+  }
+  const tbody = table.createTBody();
+  // merge the (sorted) metric and spectral onsets
+  const a = s.m.on, b = s.sp.on;
+  let i = 0, j = 0, n = 0;
+  while ((i < a.length || j < b.length) && n < MAX_TABLE_ROWS) {
+    const onset = j >= b.length || (i < a.length && a[i] <= b[j]) ? a[i] : b[j];
+    const mi = i < a.length && a[i] === onset ? i : -1;
+    const si = j < b.length && b[j] === onset ? j : -1;
+    const tr = tbody.insertRow();
+    if (mi >= 0) tr.className = "has-note";
+    const cells = [[fmtNum(onset), false], [positionText(s, onset), true]];
+    if (hasTime) cells.push([fmtSeconds(secondsAt(s, onset)), false]);
+    cells.push([mi >= 0 ? (s.noteNames ? s.noteNames[mi] : "●") : "", true],
+               [mi >= 0 ? fmtNum(raw ? s.m.raw[mi] : +s.m.norm[mi].toFixed(6)) : "", false],
+               [si >= 0 ? fmtNum(raw ? s.sp.raw[si] : +s.sp.norm[si].toFixed(6)) : "", false]);
+    for (const [c, left] of cells) { const td = tr.insertCell(); td.textContent = c; if (left) td.className = "left"; }
+    if (mi >= 0) i++;
+    if (si >= 0) j++;
+    n++;
+  }
+  p.tableHost.textContent = "";
+  p.tableHost.appendChild(table);
+  if (i < a.length || j < b.length) {
+    const note = el("p", null, "Only the first " + MAX_TABLE_ROWS + " rows are shown.");
+    note.style.margin = "6px 10px";
+    p.tableHost.appendChild(note);
+  }
+  p.tableBuilt = true;
+}
+
+// ---------------------------------------------------------------------------
+// PNG export of a whole series
+// ---------------------------------------------------------------------------
+const MAX_CANVAS = 32000;
+function exportPng(p) {
+  let width = Math.ceil(totalWidth(p.s));
+  let left = 0;
+  if (width > MAX_CANVAS) {
+    if (!confirm("This series is too wide for one image at this zoom level (" + width +
+                 " px). Save only the visible part? (Zoom out to save everything.)")) return;
+    width = p.scroller.clientWidth;
+    left = p.scroller.scrollLeft;
+  }
+  const scale = width * 2 <= MAX_CANVAS ? 2 : 1;
+  const c = document.createElement("canvas");
+  c.width = width * scale;
+  c.height = L.height * scale;
+  const ctx = c.getContext("2d");
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  drawSeries(ctx, p.s, width, left, null, scale);
+  c.toBlob((blob) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ima_" + p.s.label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") + ".png";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }, "image/png");
+}
+
+// Test hook: a page may define window.IMA_TEST_DATA before this script runs.
+if (window.IMA_TEST_DATA) loadText(JSON.stringify(window.IMA_TEST_DATA), "test data");
+</script>
+</body>
+</html>
