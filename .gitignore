@@ -1,0 +1,9 @@
+# build products
+*.o
+*.a
+onsets2ima
+example
+test_output.json
+
+# local scratch / backups
+tmp/
