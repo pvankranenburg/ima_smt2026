@@ -237,7 +237,8 @@ For files made with `midi2ima.py` the meter (including meter changes and an upbe
 the tempo and the pitches come from the file. For other files, set the time signature,
 the number of grid units per quarter note (e.g. 4 for sixteenth-note onsets) and the
 onset of the first full bar. Hover over the charts to see the values and notes, open
-*Table* to see all numbers, or use *Save PNG* to export a chart.
+*Table* to see all numbers, or export a chart with *Save PNG* or *Save PDF* (a vector PDF
+of the whole series, in light colours, with a tight bounding box, e.g. for LaTeX).
 
 *Play* plays the analysed notes with a simple built-in synthesizer, while a cursor follows
 the music in the diagrams. Click in a diagram to start from that point; the space bar
@@ -308,6 +309,7 @@ See `example.cpp`, and link with `-L. -lIMACPP`.
 | `viewer/ima_viewer.html` | the viewer (stand-alone web page; uses `viewer/js` and `viewer/lib`) |
 | `viewer/js/ima.js`, `viewer/js/midi.js` | JavaScript port of the analysis and of `midi2ima.py` |
 | `viewer/js/score.js` | score files → analysis, using Verovio |
+| `viewer/js/pdf.js` | minimal canvas → vector PDF writer (for *Save PDF*) |
 | `viewer/lib/` | Verovio (third party, LGPL-3.0) |
 | `tests/` | parity test for the JavaScript port, and test files |
 | `tools/vendor_verovio.py` | makes `viewer/lib/verovio-hum.js` from the Verovio npm package |

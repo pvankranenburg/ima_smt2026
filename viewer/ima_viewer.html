@@ -368,6 +368,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
 <script src="js/ima.js"></script>
 <script src="js/midi.js"></script>
 <script src="js/score.js"></script>
+<script src="js/pdf.js"></script>
 <script>
 "use strict";
 
@@ -1135,7 +1136,10 @@ function buildPanels() {
     play.title = "Play this series (space bar)";
     const png = el("button", null, "Save PNG");
     png.type = "button";
-    head.append(h2, info, meta, grow, status, play, png);
+    const pdf = el("button", null, "Save PDF");
+    pdf.type = "button";
+    pdf.title = "Save the whole series as a vector PDF (light colours)";
+    head.append(h2, info, meta, grow, status, play, png, pdf);
 
     const wrap = el("div", "chart-wrap");
     const canvas = document.createElement("canvas");
@@ -1162,6 +1166,7 @@ function buildPanels() {
     scroller.addEventListener("mousemove", (e) => onHover(p, e));
     scroller.addEventListener("mouseleave", () => { p.hover = null; hideTooltip(); requestDraw(p); scoreMark("hovered", null); });
     png.addEventListener("click", () => exportPng(p));
+    pdf.addEventListener("click", () => exportPdf(p));
     play.addEventListener("click", () => togglePlayback(p));
     scroller.addEventListener("click", (e) => onChartClick(p, e));
     det.addEventListener("toggle", () => { if (det.open && !p.tableBuilt) buildTable(p); });
@@ -1656,6 +1661,34 @@ function buildTable(p) {
 // ---------------------------------------------------------------------------
 // PNG export of a whole series
 // ---------------------------------------------------------------------------
+// The light colour set (as in the CSS), used for PDF export.
+const LIGHT_COLORS = {
+  surface: "#fcfcfb", grid: "#ebeae6", beat: "#e4e3de", bar: "#8f8e88", shade: "#f1f0ec",
+  text: "#0b0b0b", text2: "#52514e", muted: "#77766f", metric: "#2a78d6", spectral: "#eb6834",
+  note: "#52514e", hover: "#888888",
+};
+
+// The whole series as a vector PDF with a tight bounding box.
+function exportPdf(p) {
+  const width = Math.ceil(totalWidth(p.s));
+  const pdf = new PdfCanvas(width, L.height);
+  const screen = colors;
+  colors = LIGHT_COLORS;
+  try { drawSeries(pdf, p.s, width, 0, null, 1); }
+  finally { colors = screen; }
+  pdf.toBlob().then((blob) => download(blob, "ima_" + fileStem(p.s.label) + ".pdf"));
+}
+
+function fileStem(label) { return label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""); }
+function download(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
 const MAX_CANVAS = 32000;
 function exportPng(p) {
   let width = Math.ceil(totalWidth(p.s));
