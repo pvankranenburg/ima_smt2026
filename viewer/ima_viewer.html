@@ -459,14 +459,21 @@ function prepareSeries(s, idx) {
   const sp = prepareWeights(s.spectralWeights, "spectralWeights", idx);
   if (m.on.length + sp.on.length === 0) throw new Error("Series " + (idx + 1) + " has no onsets");
   let names = null;
-  if (s.notes && Array.isArray(s.notes.pitches) && s.notes.pitches.length === m.on.length)
-    names = s.notes.pitches.map((ps) => (Array.isArray(ps) ? ps.map(noteName).join(" ") : ""));
+  if (s.notes && Array.isArray(s.notes.names) && s.notes.names.length === m.on.length)
+    names = s.notes.names.map((n) => String(n));
+  else if (s.notes && Array.isArray(s.notes.pitches) && s.notes.pitches.length === m.on.length) {
+    const drums = Array.isArray(s.notes.drums) && s.notes.drums.length === m.on.length ? s.notes.drums : null;
+    names = s.notes.pitches.map((ps, i) =>
+      (Array.isArray(ps) ? ps.map(noteName) : [])
+        .concat(drums && Array.isArray(drums[i]) ? drums[i].map((d) => "drum " + d) : []).join(" "));
+  }
   const src = s.source || null;
   return {
     label: src && src.label ? String(src.label) : s.line != null ? "Line " + s.line : "Series " + (idx + 1),
     source: src,
     timing: prepareTiming(s.timing, idx),
     noteNames: names,
+    hasDrums: !!(s.notes && Array.isArray(s.notes.drums) && s.notes.drums.some((d) => Array.isArray(d) && d.length)),
     playNotes: preparePlayback(s, m.on),
     m, sp,
     minGap: Math.min(m.minGap, sp.minGap),
@@ -486,9 +493,11 @@ function preparePlayback(s, onsets) {
       notes.push({ on: n[0], dur: Math.max(n[1], 0), pitch: n[2], vel: n[3] > 0 ? n[3] : 80, drum: n[4] === 9 });
     }
   } else if (s.notes && Array.isArray(s.notes.pitches) && s.notes.pitches.length === onsets.length) {
+    const drums = Array.isArray(s.notes.drums) && s.notes.drums.length === onsets.length ? s.notes.drums : null;
     s.notes.pitches.forEach((ps, i) => {
       const dur = i + 1 < onsets.length ? onsets[i + 1] - onsets[i] : 0;
       if (Array.isArray(ps)) for (const p of ps) if (isFinite(p)) notes.push({ on: onsets[i], dur, pitch: p, vel: 80, drum: false });
+      if (drums && Array.isArray(drums[i])) for (const p of drums[i]) if (isFinite(p)) notes.push({ on: onsets[i], dur: 0, pitch: p, vel: 80, drum: true });
     });
   }
   notes.sort((a, b) => a.on - b.on);
@@ -816,6 +825,8 @@ function updateHead(p) {
   const badges = [];
   if (t && t.meterAssumed && useFileMeter(s)) badges.push("no time signature in the MIDI file: 4/4 assumed");
   if (t && t.quantizedTo) badges.push("quantized to 1/" + t.quantizedTo + " notes");
+  if (src && src.playbackDrums) badges.push("drums: playback only, not analysed");
+  if (s.hasDrums) badges.push("drums included in the analysis");
   if (!t && state.settings.meterSource === "file" && state.series.some((x) => x.timing)) badges.push("no meter in the file: manual settings used");
   for (const b of badges) { p.meta.append(" "); p.meta.appendChild(el("span", "badge", b)); }
 }
@@ -1377,15 +1388,42 @@ function playClick(t, freq, level) {
   o.start(t); o.stop(t + 0.05);
 }
 
-function playDrum(t, vel) {
+// Drums (General MIDI note numbers): kick and toms as a falling sine, snare as
+// noise plus a short tone, hi-hats and cymbals as high-passed noise.
+const KICKS = [35, 36], SNARES = [37, 38, 39, 40], TOMS = [41, 43, 45, 47, 48, 50];
+const CLOSED_HATS = [42, 44], CYMBALS = [49, 51, 52, 53, 55, 57, 59];
+
+function drumNoise(t, level, type, freq, decay) {
   const ctx = player.ctx;
-  const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+  const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   src.buffer = player.noise;
-  hp.type = "highpass"; hp.frequency.value = 4000;
-  g.gain.setValueAtTime(0.25 * vel / 127, t);
-  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
-  src.connect(hp); hp.connect(g); g.connect(player.master);
-  src.start(t); src.stop(t + 0.08);
+  src.loop = true;
+  f.type = type; f.frequency.value = freq;
+  g.gain.setValueAtTime(level, t);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + decay);
+  src.connect(f); f.connect(g); g.connect(player.master);
+  src.start(t); src.stop(t + decay + 0.02);
+}
+function drumTone(t, level, f0, f1, decay, type = "sine") {
+  const ctx = player.ctx;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(f1, t + decay * 0.6);
+  g.gain.setValueAtTime(level, t);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + decay);
+  o.connect(g); g.connect(player.master);
+  o.start(t); o.stop(t + decay + 0.02);
+}
+function playDrum(t, vel, pitch) {
+  const v = vel / 127;
+  if (KICKS.includes(pitch)) drumTone(t, 0.7 * v, 130, 45, 0.3);
+  else if (SNARES.includes(pitch)) { drumNoise(t, 0.3 * v, "bandpass", 1800, 0.16); drumTone(t, 0.25 * v, 220, 160, 0.08, "triangle"); }
+  else if (TOMS.includes(pitch)) { const f = 90 + (pitch - 41) * 18; drumTone(t, 0.5 * v, f * 1.6, f, 0.3); }
+  else if (CLOSED_HATS.includes(pitch)) drumNoise(t, 0.15 * v, "highpass", 7000, 0.05);
+  else if (pitch === 46) drumNoise(t, 0.15 * v, "highpass", 7000, 0.3);
+  else if (CYMBALS.includes(pitch)) drumNoise(t, 0.12 * v, "highpass", 5000, 0.9);
+  else drumNoise(t, 0.18 * v, "bandpass", 2500, 0.07);
 }
 
 // All sound events from 'from' (an onset) to the end, sorted by time (s).
@@ -1431,7 +1469,7 @@ function schedule() {
     if (when < now - 0.05) continue;                  // too late (e.g. tab was in the background)
     const t = Math.max(when, now);
     if (e.type === "note") playNote(t, e.dur / player.speed, e.pitch, e.vel);
-    else if (e.type === "drum") playDrum(t, e.vel);
+    else if (e.type === "drum") playDrum(t, e.vel, e.pitch);
     else if (e.type === "click") playClick(t, 900, 0.15);
     else if (e.type === "beat" && state.settings.metronome) playClick(t, e.down ? 1760 : 1180, e.down ? 0.22 : 0.12);
   }

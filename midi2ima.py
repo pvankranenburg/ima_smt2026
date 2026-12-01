@@ -16,6 +16,7 @@ Examples:
     python3 midi2ima.py --list song.mid           # show the tracks
     python3 midi2ima.py --per-track song.mid      # one series per track
     python3 midi2ima.py --quantize 16 played.mid  # snap onsets to 16th notes
+    python3 midi2ima.py --play-drums song.mid     # hear the drums, analyse the rest
 
 This file is part of IMACPP (GNU General Public License v3 or later).
 """
@@ -153,6 +154,25 @@ def note_name(pitch):
     return names[pitch % 12] + str(pitch // 12 - 1)          # 60 = C4
 
 
+# General MIDI percussion (channel 10): note number -> instrument
+GM_DRUMS = {
+    35: "Acoustic Bass Drum", 36: "Bass Drum", 37: "Side Stick", 38: "Snare", 39: "Hand Clap",
+    40: "Electric Snare", 41: "Low Floor Tom", 42: "Closed Hi-Hat", 43: "High Floor Tom",
+    44: "Pedal Hi-Hat", 45: "Low Tom", 46: "Open Hi-Hat", 47: "Low-Mid Tom", 48: "High-Mid Tom",
+    49: "Crash Cymbal", 50: "High Tom", 51: "Ride Cymbal", 52: "Chinese Cymbal", 53: "Ride Bell",
+    54: "Tambourine", 55: "Splash Cymbal", 56: "Cowbell", 57: "Crash Cymbal 2", 58: "Vibraslap",
+    59: "Ride Cymbal 2", 60: "High Bongo", 61: "Low Bongo", 62: "Mute High Conga",
+    63: "Open High Conga", 64: "Low Conga", 65: "High Timbale", 66: "Low Timbale",
+    67: "High Agogo", 68: "Low Agogo", 69: "Cabasa", 70: "Maracas", 71: "Short Whistle",
+    72: "Long Whistle", 73: "Short Guiro", 74: "Long Guiro", 75: "Claves", 76: "High Wood Block",
+    77: "Low Wood Block", 78: "Mute Cuica", 79: "Open Cuica", 80: "Mute Triangle", 81: "Open Triangle",
+}
+
+
+def drum_name(pitch):
+    return GM_DRUMS.get(pitch, "Drum %d" % pitch)
+
+
 def selected_notes(track, include_drums):
     return [n for n in track["notes"] if include_drums or n[2] != DRUM_CHANNEL]
 
@@ -250,15 +270,31 @@ def analyse_file(path, args):
         timing["quantizedTo"] = args.quantize
 
     base = os.path.basename(path)
+    # --play-drums: drum notes of all tracks, for playback only. They are not
+    # analysed and do not influence the grid, so their onsets may fall between
+    # grid points (then they are fractional).
+    extra_drums = []
+    if args.play_drums and not args.include_drums:
+        for t in tracks:
+            for (tick, p, c, v, d) in t["notes"]:
+                if c == DRUM_CHANNEL:
+                    extra_drums.append([as_number(round(quant(tick) / ticks_per_unit, 3)),
+                                        as_number(round((d or tpq // 2) / ticks_per_unit, 3)), p, v, c])
+        if not extra_drums:
+            print("warning: %s: --play-drums: no drum notes (channel 10) found" % path, file=sys.stderr)
+
     series = []
     for group in groups:
-        pitches = {}
+        pitched, drums = {}, {}           # onset -> set of note numbers
         playback = []
         for n in group:
             for (t, p, v, d, c) in notes[n]:
-                pitches.setdefault(t // ticks_per_unit, set()).add(p)
-                playback.append([t // ticks_per_unit, as_number(round(d / ticks_per_unit, 3)), p, v, c])
+                o = t // ticks_per_unit
+                (drums if c == DRUM_CHANNEL else pitched).setdefault(o, set()).add(p)
+                playback.append([o, as_number(round(d / ticks_per_unit, 3)), p, v, c])
+        playback.extend(extra_drums)
         playback.sort()
+        onsets = sorted(set(pitched) | set(drums))
         names = [tracks[n - 1]["name"] for n in group]
         if args.per_track:
             label = "%s · track %d" % (base, group[0]) + (" (%s)" % names[0] if names[0] else "")
@@ -267,9 +303,11 @@ def analyse_file(path, args):
         series.append({
             "source": {"file": base, "label": label, "tracks": group, "trackNames": names},
             "timing": timing,
-            "onsets": sorted(pitches),
-            "pitches": [sorted(pitches[o]) for o in sorted(pitches)],
+            "onsets": onsets,
+            "pitches": [sorted(pitched.get(o, ())) for o in onsets],
+            "drums": [sorted(drums.get(o, ())) for o in onsets] if drums else None,
             "playback": playback,
+            "playbackDrums": bool(extra_drums),
         })
     return series
 
@@ -354,7 +392,11 @@ def main():
     ap.add_argument("-p", type=int, default=2, help="exponent for the weight of a local meter (default 2)")
     ap.add_argument("--tracks", type=track_list, help="use only these tracks, e.g. 1,3 (see --list)")
     ap.add_argument("--per-track", action="store_true", help="one series per track (default: all tracks merged)")
-    ap.add_argument("--include-drums", action="store_true", help="also use notes on channel 10 (drums)")
+    ap.add_argument("--include-drums", action="store_true",
+                    help="also analyse notes on channel 10 (drums)")
+    ap.add_argument("--play-drums", action="store_true",
+                    help="add the drums (channel 10, all tracks) to the playback only; "
+                         "they are not analysed")
     ap.add_argument("--quantize", type=int, metavar="N",
                     help="snap onsets to a grid of 1/N notes, e.g. 16 for sixteenth notes, "
                          "12 for eighth-note triplets (for performed MIDI files)")
@@ -381,13 +423,21 @@ def main():
     for s, w in zip(series, data["series"]):
         if w["metricWeights"]["onsets"] != s["onsets"]:
             sys.exit("midi2ima: internal error: onsets do not match")
+        notes_info = {"pitches": s["pitches"]}
+        if s["drums"] is not None:
+            notes_info["drums"] = s["drums"]
+        drum_lists = s["drums"] or [[] for _ in s["pitches"]]
+        notes_info["names"] = [" ".join([note_name(p) for p in ps] + [drum_name(p) for p in ds])
+                               for ps, ds in zip(s["pitches"], drum_lists)]
+        source = dict(s["source"])
+        if s["playbackDrums"]:
+            source["playbackDrums"] = True
         out_series.append({
-            "source": s["source"],
+            "source": source,
             "timing": s["timing"],
             "metricWeights": w["metricWeights"],
             "spectralWeights": w["spectralWeights"],
-            "notes": {"pitches": s["pitches"],
-                      "names": [" ".join(note_name(p) for p in ps) for ps in s["pitches"]]},
+            "notes": notes_info,
             # every note, for playback: [onset, duration, pitch, velocity, channel]
             # (onset and duration in grid units; channel 9 = drums)
             "playback": {"notes": s["playback"]},

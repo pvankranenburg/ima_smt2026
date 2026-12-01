@@ -137,7 +137,8 @@ python3 midi2ima.py a.mid b.mid -o corpus.json # several files in one JSON file
 | `-l L`, `-p P` | IMA parameters, as for `onsets2ima` |
 | `--tracks 1,3` | use only these tracks (numbered from 1, as shown by `--list`) |
 | `--per-track` | one series per track (default: all tracks merged into one series) |
-| `--include-drums` | also use notes on MIDI channel 10 (left out by default) |
+| `--include-drums` | also analyse notes on MIDI channel 10 (drums; left out by default) |
+| `--play-drums` | add the drums of all tracks to the playback only: you hear them in the viewer, but they are not analysed |
 | `--quantize N` | snap onsets to a grid of 1/N notes, e.g. `16` for sixteenth notes, `24` for sixteenths plus eighth-note triplets |
 | `--list` | only list the tracks |
 | `--onsets2ima PATH` | location of `onsets2ima` (default: next to the script, or on the PATH) |
@@ -189,10 +190,13 @@ fields per series:
   separate time signature, as above. If the MIDI file has no time signature, 4/4 is
   assumed (`"assumed": true` and `"meterAssumed": true`).
 - `notes.pitches` holds the MIDI note numbers at each onset of `metricWeights.onsets`
-  (60 = C4); `notes.names` the same as note names.
+  (60 = C4); `notes.names` the same as note names. With `--include-drums`, drum notes are
+  listed separately in `notes.drums`, and `notes.names` gives their General MIDI names
+  (e.g. "Closed Hi-Hat").
 - `playback.notes` lists every analysed note as `[onset, duration, pitch, velocity, channel]`
-  (onset and duration in grid units; the duration can be fractional). The viewer uses it
-  to play the music.
+  (onset and duration in grid units; the duration can be fractional; channel 9 = drums).
+  The viewer uses it to play the music. With `--play-drums` it also contains the drum
+  notes, whose onsets can be fractional, because the drums do not determine the grid.
 
 ### Viewing the weights in a browser
 
