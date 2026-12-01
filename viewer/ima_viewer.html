@@ -157,6 +157,9 @@ tr:not(.has-note) td { color: var(--text-muted); }
 
 .help { color: var(--text-secondary); font-size: 13px; }
 .help summary { cursor: pointer; }
+.help h3 { font-size: 14px; color: var(--text-primary); margin: 16px 0 4px; }
+.help ul { margin: 4px 0; padding-left: 20px; }
+.help li { margin: 2px 0; }
 .help code { font-size: 12px; }
 .hidden { display: none !important; }
 .score-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 8px; }
@@ -189,7 +192,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
 <body>
 <main>
   <h1>IMA viewer</h1>
-  <p class="subtitle">Metric weights and spectral weights from <code>onsets2ima</code> or <code>midi2ima.py</code> (Inner Metric Analysis)</p>
+  <p class="subtitle">Inner Metric Analysis of MIDI files and scores: metric weights and spectral weights</p>
 
   <section class="card">
     <div class="drop-zone" id="dropZone">
@@ -338,28 +341,73 @@ tr:not(.has-note) td { color: var(--text-muted); }
   <section class="card help">
     <details>
       <summary>How to use</summary>
-      <p>Create a JSON file with <code>python3 midi2ima.py song.mid</code> (from a MIDI file) or
-        <code>onsets2ima onsets.txt result.json</code> (from a text file with onsets) and load it here.
-        For each series two bar charts are drawn on the same time axis:</p>
+
+      <h3>1. Load a file</h3>
+      <p>Choose a file or drop it on the page. All processing happens in your browser; nothing is uploaded.</p>
+      <ul>
+        <li><b>MIDI</b> (<code>.mid</code>) and <b>scores</b> &ndash; MusicXML (<code>.musicxml</code>, <code>.xml</code>,
+          <code>.mxl</code>), MEI (<code>.mei</code>), Humdrum (<code>.krn</code>), ABC (<code>.abc</code>) &ndash; are
+          analysed here. Scores are read with Verovio: repeats are not expanded, tied notes count as one onset,
+          grace notes are left out. Verovio's ABC import is limited (e.g. chord durations), so check ABC results.</li>
+        <li><b>JSON</b> files made with <code>onsets2ima</code> or <code>midi2ima.py</code> are shown as they are.
+          You can also paste JSON text (Ctrl/Cmd+V, or <i>Paste JSON text</i>).</li>
+      </ul>
+
+      <h3>2. Analysis settings (MIDI and scores)</h3>
+      <ul>
+        <li><b>l</b>: minimal length of a local meter, in periods (a meter of length l has l+1 onsets).
+          <b>p</b>: a maximal local meter of length L contributes L<sup>p</sup>.</li>
+        <li><b>Tracks</b> (MIDI) or <b>Staves</b> (scores): which parts to analyse, either merged into one series
+          or as one series per track/staff.</li>
+        <li><b>Drums</b> (MIDI channel 10, percussion staves): leave out, play along without analysing them,
+          or analyse them.</li>
+        <li><b>Quantize onsets</b> (MIDI): snap the onsets of a performed (not notated) MIDI file to a grid,
+          e.g. 1/16. Without it, a performed file gives a very fine, meaningless grid; a note warns about this.</li>
+        <li><b>Download JSON</b> saves the analysis in the same format as <code>midi2ima.py</code>.</li>
+      </ul>
+
+      <h3>3. The diagrams</h3>
+      <p>For each series two bar charts share one time axis:</p>
       <ul>
         <li><b>Metric weights</b>: one bar for each onset (note) of the series.</li>
-        <li><b>Spectral weights</b>: one bar for every point of the time grid between the first and
-          the last onset, also where there is no note. Small marks below the chart show where the notes are.</li>
+        <li><b>Spectral weights</b>: one bar for every point of the time grid between the first and the last
+          onset, also where there is no note. Small marks below this chart show where the notes are.</li>
       </ul>
-      <p>Grey vertical lines mark the start of each bar; lighter lines mark the beats.
-        Files made with <code>midi2ima.py</code> contain the meter of the MIDI file, including meter changes
-        and a short first bar (upbeat); choose <i>Manual</i> to set the meter yourself.
-        For files without meter information, set the time signature, the number of grid units per quarter note
-        (for example 4 if the onsets are in sixteenth notes) and the onset of the first full bar.
-        An upbeat is bar 0.</p>
-      <p>Scroll the charts horizontally with a trackpad, the scroll bar, or Shift + mouse wheel.
-        Hover over the charts to see the values and the notes. <i>Save PNG</i> exports a whole series as an image.
-        <i>Table</i> lists all values.</p>
-      <p><b>Playback:</b> <i>Play</i> plays the notes of a series with a simple synthesizer, and a cursor follows
-        the music in the diagrams. Click in a diagram to start from that point; the space bar starts and pauses.
-        The metronome clicks on the beats of the meter (accent on beat 1). Files without note data are played
-        as clicks on the onsets, at the tempo you set.</p>
-      <p>All processing happens in your browser; the file is not uploaded anywhere.</p>
+      <p>Every other bar has a grey background; light lines mark the beats. Below the charts are the bar numbers
+        and, where the meter changes, the time signature. An upbeat is bar 0.</p>
+      <ul>
+        <li><b>Meter</b>: <i>From file</i> uses the meter of the MIDI file or score (including meter changes and
+          upbeats). <i>Manual</i> (and files without meter information) uses the time signature, the number of grid
+          units per quarter note (e.g. 4 if the onsets are sixteenth notes) and the onset of the first full bar.</li>
+        <li><b>Zoom</b> sets the width of a quarter note; <i>Fit</i> fits the longest series in the window.
+          Scroll horizontally with a trackpad, the scroll bar or Shift + mouse wheel.</li>
+        <li><b>Weights</b>: <i>Normalized</i> (divided by the maximum of the series) or <i>Raw</i> (sums of L<sup>p</sup>).</li>
+        <li><b>Hover</b> over a chart to see the onset, its position (bar, beat), the time, the notes and both weights.</li>
+        <li><b>Table</b> (below each series) lists all values.</li>
+        <li><b>Save PNG</b> saves the whole series as an image; <b>Save PDF</b> as a vector PDF with a tight bounding
+          box (in light colours, e.g. for LaTeX).</li>
+      </ul>
+
+      <h3>4. Playback</h3>
+      <ul>
+        <li><b>Play</b> (or the space bar) plays the series with a simple built-in synthesizer; a cursor follows the
+          music and the view scrolls along. Files without note data are played as clicks on the onsets.</li>
+        <li><b>Click</b> in a diagram to set the playback position (or to jump there while playing).</li>
+        <li><b>Playback speed</b>: 50&ndash;150%. <b>Metronome</b>: clicks on the beats of the meter, with an accent on
+          beat 1. <b>Tempo</b>: for files without tempo information.</li>
+        <li>If you hear nothing, check that the tab is not muted; if the browser does not start the sound, a message
+          appears at the top. Reloading the page or opening it in a new window can help.</li>
+      </ul>
+
+      <h3>5. Score (score files only)</h3>
+      <ul>
+        <li>The score is drawn with every notehead coloured by its <b>metric</b> or <b>spectral weight</b>
+          (light blue = low, dark blue = high; grey = not analysed). Choose the colouring with <i>Colour notes by</i>.</li>
+        <li>During playback the sounding notes are <b>red</b>, and the score scrolls along (<i>follow playback</i>).
+          Setting the playback position also marks the notes there in red.</li>
+        <li>Hovering over a diagram marks the notes at that onset in <b>purple</b>.</li>
+        <li><b>Click a note</b> in the score to set the playback position there.</li>
+      </ul>
     </details>
   </section>
 </main>
