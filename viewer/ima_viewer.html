@@ -1899,7 +1899,7 @@ function stopPlayback() {
   updatePlayButtons();
   updateStatus(p);
   requestDraw(p);
-  scoreMark("playing", null);
+  scoreMark("playing", p.playOnset);   // keep the notes at the paused position marked
 }
 
 function togglePlayback(p) {
@@ -1995,6 +1995,9 @@ function setPosition(p, onset) {
   p.playOnset = onset;
   updateStatus(p);
   requestDraw(p);
+  // the notes at this position in red, and the score scrolled to them
+  const g = scoreMark("playing", onset);
+  if (g) scrollScoreTo(g);
 }
 
 document.addEventListener("keydown", (e) => {
