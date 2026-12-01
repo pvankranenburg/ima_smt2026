@@ -125,7 +125,7 @@ button:hover { border-color: var(--text-muted); }
 .panel { padding: 10px 12px 12px; }
 .panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 6px; }
 .panel-head h2 { font-size: 15px; margin: 0; font-weight: 650; }
-.panel-head .meta { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.panel-head .meta { color: var(--text-muted); font-size: 12px; font-variant-numeric: tabular-nums; flex-basis: 100%; order: 10; }
 .panel-head .grow { flex: 1; }
 .panel-head button { font-size: 12px; padding: 2px 8px; }
 .chart-wrap { position: relative; }
@@ -166,6 +166,10 @@ tr:not(.has-note) td { color: var(--text-muted); }
   border: 1px solid var(--border); color: var(--text-secondary);
 }
 #tooltip .tt-sub { color: var(--text-secondary); margin-bottom: 4px; }
+.control input[type=checkbox] { width: auto; padding: 0; margin: 0; }
+.control label.row { font-size: 13px; color: var(--text-secondary); cursor: pointer; }
+.panel-head .play-btn { min-width: 74px; }
+.panel-head .play-status { color: var(--text-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -235,6 +239,23 @@ tr:not(.has-note) td { color: var(--text-muted); }
         <button type="button" id="rawBtn" aria-pressed="false">Raw</button>
       </div>
     </div>
+    <div class="control">
+      <span>Playback speed: <span id="speedLabel">100%</span></span>
+      <div class="row">
+        <input type="range" id="speed" min="50" max="150" step="5" value="100" aria-label="Playback speed">
+      </div>
+    </div>
+    <div class="control">
+      <span>Metronome</span>
+      <label class="row"><input type="checkbox" id="metronome"> click on the beats</label>
+    </div>
+    <div class="control" id="bpmControl">
+      <span>Tempo (if not in the file)</span>
+      <div class="row">
+        <input type="number" id="bpm" class="narrow" min="10" max="400" step="1" value="100" aria-label="Tempo in beats per minute">
+        <span class="note">quarter notes per minute</span>
+      </div>
+    </div>
   </section>
 
   <div id="panels"></div>
@@ -259,6 +280,10 @@ tr:not(.has-note) td { color: var(--text-muted); }
       <p>Scroll the charts horizontally with a trackpad, the scroll bar, or Shift + mouse wheel.
         Hover over the charts to see the values and the notes. <i>Save PNG</i> exports a whole series as an image.
         <i>Table</i> lists all values.</p>
+      <p><b>Playback:</b> <i>Play</i> plays the notes of a series with a simple synthesizer, and a cursor follows
+        the music in the diagrams. Click in a diagram to start from that point; the space bar starts and pauses.
+        The metronome clicks on the beats of the meter (accent on beat 1). Files without note data are played
+        as clicks on the onsets, at the tempo you set.</p>
       <p>All processing happens in your browser; the file is not uploaded anywhere.</p>
     </details>
   </section>
@@ -295,6 +320,9 @@ const state = {
     num: 4, den: 4, upq: 4, downbeat: 0,
     pxq: 40,               // zoom: pixels per quarter note
     raw: false,
+    speed: 1,              // playback speed factor
+    metronome: false,
+    bpm: 100,              // tempo for series without a tempo map
   },
 };
 let colors = {};
@@ -326,6 +354,8 @@ function loadText(text, sourceName) {
     return;
   }
   showError("");
+  stopPlayback();
+  player.panel = null;
   state.params = data.parameters || null;
   state.series = series;
   const p = state.params;
@@ -348,6 +378,7 @@ function loadText(text, sourceName) {
   const g = gcdOfSteps(series);
   $("upqNote").textContent = g > 0 ? "smallest common step in the data: " + g : "";
   $("meterSourceControl").classList.toggle("hidden", !timed);
+  $("bpmControl").classList.toggle("hidden", series.every((x) => x.timing && x.timing.tempoMap));
   setMeterSource(timed ? "file" : "manual", false);
 
   $("controls").classList.remove("hidden");
@@ -436,11 +467,32 @@ function prepareSeries(s, idx) {
     source: src,
     timing: prepareTiming(s.timing, idx),
     noteNames: names,
+    playNotes: preparePlayback(s, m.on),
     m, sp,
     minGap: Math.min(m.minGap, sp.minGap),
     first: Math.min(...[m.on[0], sp.on[0]].filter((v) => v !== undefined)),
     last: Math.max(...[m.on[m.on.length - 1], sp.on[sp.on.length - 1]].filter((v) => v !== undefined)),
   };
+}
+
+// Notes for playback: from "playback.notes" (midi2ima.py), or from the pitches
+// per onset (durations guessed), or null (then the onsets are played as clicks).
+function preparePlayback(s, onsets) {
+  const list = s.playback && Array.isArray(s.playback.notes) ? s.playback.notes : null;
+  const notes = [];
+  if (list) {
+    for (const n of list) {
+      if (!Array.isArray(n) || n.length < 3 || ![n[0], n[1], n[2]].every((v) => typeof v === "number" && isFinite(v))) continue;
+      notes.push({ on: n[0], dur: Math.max(n[1], 0), pitch: n[2], vel: n[3] > 0 ? n[3] : 80, drum: n[4] === 9 });
+    }
+  } else if (s.notes && Array.isArray(s.notes.pitches) && s.notes.pitches.length === onsets.length) {
+    s.notes.pitches.forEach((ps, i) => {
+      const dur = i + 1 < onsets.length ? onsets[i + 1] - onsets[i] : 0;
+      if (Array.isArray(ps)) for (const p of ps) if (isFinite(p)) notes.push({ on: onsets[i], dur, pitch: p, vel: 80, drum: false });
+    });
+  }
+  notes.sort((a, b) => a.on - b.on);
+  return notes.length ? notes : null;
 }
 
 function noteName(p) {
@@ -608,6 +660,7 @@ $("fileMeterBtn").addEventListener("click", () => setMeterSource("file"));
 $("manualMeterBtn").addEventListener("click", () => setMeterSource("manual"));
 
 function meterChanged() {
+  restartPlayback();
   $("zoomLabel").textContent = zoomText();
   state.panels.forEach((p) => { updateHead(p); if (p.tableBuilt) buildTable(p); });
   redrawAll();
@@ -699,9 +752,13 @@ function buildPanels() {
     const info = el("span", "source");
     const meta = el("span", "meta");
     const grow = el("span", "grow");
+    const status = el("span", "play-status");
+    const play = el("button", "play-btn", "▶ Play");
+    play.type = "button";
+    play.title = "Play this series (space bar)";
     const png = el("button", null, "Save PNG");
     png.type = "button";
-    head.append(h2, info, meta, grow, png);
+    head.append(h2, info, meta, grow, status, play, png);
 
     const wrap = el("div", "chart-wrap");
     const canvas = document.createElement("canvas");
@@ -720,13 +777,16 @@ function buildPanels() {
     sec.append(head, wrap, det);
     host.appendChild(sec);
 
-    const p = { s, sec, canvas, scroller, spacer, tableHost, info, meta, visible: false, hover: null, pending: false, tableBuilt: false };
+    const p = { s, sec, canvas, scroller, spacer, tableHost, info, meta, status, play,
+                visible: false, hover: null, pending: false, tableBuilt: false, playOnset: null };
     sec.__panel = p;
     scroller.__panel = p;
     scroller.addEventListener("scroll", () => requestDraw(p), { passive: true });
     scroller.addEventListener("mousemove", (e) => onHover(p, e));
     scroller.addEventListener("mouseleave", () => { p.hover = null; hideTooltip(); requestDraw(p); });
     png.addEventListener("click", () => exportPng(p));
+    play.addEventListener("click", () => togglePlayback(p));
+    scroller.addEventListener("click", (e) => onChartClick(p, e));
     det.addEventListener("toggle", () => { if (det.open && !p.tableBuilt) buildTable(p); });
     visibilityObserver.observe(sec);
     resizeObserver.observe(scroller);
@@ -783,7 +843,7 @@ function drawPanel(p) {
   }
   const ctx = c.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawSeries(ctx, p.s, w, p.scroller.scrollLeft, p.hover, dpr);
+  drawSeries(ctx, p.s, w, p.scroller.scrollLeft, p.hover, dpr, p.playOnset);
 }
 
 // ---------------------------------------------------------------------------
@@ -826,7 +886,7 @@ function yScale(maxV, raw) {
 
 // Draws one series. viewLeft is the horizontal scroll offset; width the
 // visible width in CSS pixels. Used for the screen and for PNG export.
-function drawSeries(ctx, s, width, viewLeft, hover, dpr) {
+function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
   const st = state.settings, ppu = ppuOf(s), C = colors;
   const toX = (on) => GUTTER + PAD + (on - s.first) * ppu - viewLeft;
   const toOn = (x) => (x - GUTTER - PAD + viewLeft) / ppu + s.first;
@@ -969,6 +1029,19 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr) {
   if (hover != null) {
     ctx.fillStyle = C.hover;
     vline(toX(hover), L.chart1Top, L.notesTop + L.notesH);
+  }
+
+  // playback cursor: 2 px line with a small triangle on top
+  if (cursor != null) {
+    const x = snap(toX(cursor));
+    ctx.fillStyle = C.text;
+    ctx.fillRect(x - 1, L.chart1Top, 2, L.notesTop + L.notesH - L.chart1Top);
+    ctx.beginPath();
+    ctx.moveTo(x - 5, L.chart1Top - 7);
+    ctx.lineTo(x + 5, L.chart1Top - 7);
+    ctx.lineTo(x, L.chart1Top);
+    ctx.closePath();
+    ctx.fill();
   }
   ctx.restore();
 
@@ -1220,6 +1293,291 @@ function exportPng(p) {
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   }, "image/png");
 }
+
+// ---------------------------------------------------------------------------
+// Playback: a small Web Audio synthesizer, a scheduler that plans notes a
+// little ahead on the audio clock, and a cursor computed from that clock.
+// ---------------------------------------------------------------------------
+const player = {
+  ctx: null, master: null, noise: null,
+  panel: null, playing: false,
+  events: [], next: 0, timer: null, voices: [],
+  startCtx: 0, startSec: 0, speed: 1, endSec: 0,
+};
+
+function audioContext() {
+  if (!player.ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ctx = new AC();
+    const comp = ctx.createDynamicsCompressor();     // keeps chords from clipping
+    comp.threshold.value = -18; comp.ratio.value = 4;
+    player.master = ctx.createGain();
+    player.master.gain.value = 0.9;
+    player.master.connect(comp);
+    comp.connect(ctx.destination);
+    const buf = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate);   // white noise for drums
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    player.noise = buf;
+    player.ctx = ctx;
+  }
+  return player.ctx;
+}
+
+// Seconds <-> onsets, using the tempo map of the file or the tempo setting.
+function tempoOf(s) {
+  if (s.timing && s.timing.tempoMap) return { map: s.timing.tempoMap, upq: s.timing.unitsPerQuarter };
+  return { map: [{ onset: s.first, bpm: state.settings.bpm, sec: 0 }], upq: upqOf(s) };
+}
+function onsetToSec(s, onset) {
+  const { map, upq } = tempoOf(s);
+  let k = 0;
+  while (k + 1 < map.length && map[k + 1].onset <= onset) k++;
+  return map[k].sec + ((onset - map[k].onset) / upq) * 60 / map[k].bpm;
+}
+function secToOnset(s, sec) {
+  const { map, upq } = tempoOf(s);
+  let k = 0;
+  while (k + 1 < map.length && map[k + 1].sec <= sec) k++;
+  return map[k].onset + ((sec - map[k].sec) * map[k].bpm / 60) * upq;
+}
+
+// A piano-like tone: triangle + soft octave, low-pass filtered, with a fast
+// attack, a decay that is slower for low notes, and a short release.
+function playNote(t, dur, pitch, vel) {
+  const ctx = player.ctx;
+  const f = 440 * Math.pow(2, (pitch - 69) / 12);
+  const peak = 0.2 * Math.pow(vel / 127, 1.5);
+  const end = t + clamp(dur, 0.06, 6);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(peak, t + 0.006);
+  g.gain.setTargetAtTime(peak * 0.2, t + 0.006, 0.25 + 0.8 * clamp((84 - pitch) / 48, 0, 1));
+  g.gain.setTargetAtTime(0, end, 0.06);
+  const filter = ctx.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = Math.min(9000, f * 5);
+  const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), g2 = ctx.createGain();
+  o1.type = "triangle"; o1.frequency.value = f;
+  o2.type = "sine"; o2.frequency.value = 2 * f; g2.gain.value = 0.3;
+  o1.connect(filter); o2.connect(g2); g2.connect(filter);
+  filter.connect(g); g.connect(player.master);
+  o1.start(t); o2.start(t);
+  o1.stop(end + 0.5); o2.stop(end + 0.5);
+  player.voices.push({ g, nodes: [o1, o2], stop: end + 0.5 });
+}
+
+function playClick(t, freq, level) {
+  const ctx = player.ctx;
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = "square"; o.frequency.value = freq;
+  g.gain.setValueAtTime(level, t);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.035);
+  o.connect(g); g.connect(player.master);
+  o.start(t); o.stop(t + 0.05);
+}
+
+function playDrum(t, vel) {
+  const ctx = player.ctx;
+  const src = ctx.createBufferSource(), hp = ctx.createBiquadFilter(), g = ctx.createGain();
+  src.buffer = player.noise;
+  hp.type = "highpass"; hp.frequency.value = 4000;
+  g.gain.setValueAtTime(0.25 * vel / 127, t);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.06);
+  src.connect(hp); hp.connect(g); g.connect(player.master);
+  src.start(t); src.stop(t + 0.08);
+}
+
+// All sound events from 'from' (an onset) to the end, sorted by time (s).
+function buildEvents(s, from) {
+  const ev = [];
+  let end = onsetToSec(s, s.last);
+  if (s.playNotes) {
+    for (const n of s.playNotes) {
+      if (n.on < from - 1e-9) continue;
+      const t = onsetToSec(s, n.on), tEnd = onsetToSec(s, n.on + n.dur);
+      ev.push({ t, type: n.drum ? "drum" : "note", pitch: n.pitch, vel: n.vel, dur: tEnd - t });
+      if (tEnd > end) end = tEnd;
+    }
+  } else {
+    for (const o of s.m.on) if (o >= from - 1e-9) ev.push({ t: onsetToSec(s, o), type: "click" });
+  }
+  // metronome beats (played only when the metronome is switched on)
+  const secs = sectionsOf(s);
+  if (secs) {
+    for (const sec of secs) {
+      const lo = Math.max(from, s.first, sec.start), hi = Math.min(s.last, sec.end - 1e-9);
+      if (hi < lo) continue;
+      const k0 = Math.ceil((lo - sec.anchor) / sec.beat - 1e-9);
+      const k1 = Math.floor((hi - sec.anchor) / sec.beat + 1e-9);
+      for (let k = k0; k <= k1; k++)
+        ev.push({ t: onsetToSec(s, sec.anchor + k * sec.beat), type: "beat",
+                  down: ((k % sec.num) + sec.num) % sec.num === 0 });
+    }
+  }
+  ev.sort((a, b) => a.t - b.t);
+  player.endSec = end + 0.2;
+  return ev;
+}
+
+// Plan the events of the next 200 ms on the audio clock (called every 25 ms).
+function schedule() {
+  const ctx = player.ctx, now = ctx.currentTime;
+  while (player.next < player.events.length) {
+    const e = player.events[player.next];
+    const when = player.startCtx + (e.t - player.startSec) / player.speed;
+    if (when > now + 0.2) break;
+    player.next++;
+    if (when < now - 0.05) continue;                  // too late (e.g. tab was in the background)
+    const t = Math.max(when, now);
+    if (e.type === "note") playNote(t, e.dur / player.speed, e.pitch, e.vel);
+    else if (e.type === "drum") playDrum(t, e.vel);
+    else if (e.type === "click") playClick(t, 900, 0.15);
+    else if (e.type === "beat" && state.settings.metronome) playClick(t, e.down ? 1760 : 1180, e.down ? 0.22 : 0.12);
+  }
+  player.voices = player.voices.filter((v) => v.stop > now);
+}
+
+// Playback position in seconds, corrected for the output latency.
+function currentSec() {
+  const ctx = player.ctx;
+  const latency = ctx.outputLatency || ctx.baseLatency || 0;
+  return player.startSec + Math.max(0, ctx.currentTime - latency - player.startCtx) * player.speed;
+}
+
+function startPlayback(p, from) {
+  stopPlayback();
+  const s = p.s, ctx = audioContext();
+  if (ctx.state === "suspended") ctx.resume();
+  if (from == null) from = p.playOnset != null && p.playOnset < s.last - 1e-9 ? p.playOnset : s.first;
+  from = clamp(from, s.first, s.last);
+  player.panel = p;
+  player.speed = state.settings.speed;
+  player.events = buildEvents(s, from);
+  player.next = 0;
+  player.startSec = onsetToSec(s, from);
+  player.startCtx = ctx.currentTime + 0.08;
+  player.playing = true;
+  p.playOnset = from;
+  schedule();
+  player.timer = setInterval(schedule, 25);
+  updatePlayButtons();
+  requestAnimationFrame(playbackFrame);
+}
+
+function stopPlayback() {
+  if (!player.playing) return;
+  player.playing = false;
+  clearInterval(player.timer);
+  const p = player.panel, now = player.ctx.currentTime;
+  p.playOnset = clamp(secToOnset(p.s, currentSec()), p.s.first, p.s.last);
+  for (const v of player.voices) {
+    try {
+      v.g.gain.cancelScheduledValues(now);
+      v.g.gain.setTargetAtTime(0, now, 0.015);
+      v.nodes.forEach((n) => n.stop(now + 0.1));
+    } catch (e) { /* node already stopped */ }
+  }
+  player.voices = [];
+  updatePlayButtons();
+  updateStatus(p);
+  requestDraw(p);
+}
+
+function togglePlayback(p) {
+  if (player.playing && player.panel === p) stopPlayback();
+  else startPlayback(p);
+}
+
+// Restart from the current position (after a change of speed, tempo or meter).
+function restartPlayback() {
+  if (!player.playing) return;
+  const p = player.panel;
+  stopPlayback();
+  startPlayback(p);
+}
+
+function playbackFrame() {
+  if (!player.playing) return;
+  const p = player.panel, s = p.s;
+  const sec = currentSec();
+  if (sec > player.endSec) {
+    stopPlayback();
+    p.playOnset = s.last;
+    requestDraw(p);
+    return;
+  }
+  p.playOnset = clamp(secToOnset(s, sec), s.first, s.last);
+  followCursor(p);
+  if (p.visible) drawPanel(p);
+  updateStatus(p);
+  requestAnimationFrame(playbackFrame);
+}
+
+// Keep the cursor in view: when it leaves the right part of the chart, scroll
+// so that it is near the left again (like turning a page).
+function followCursor(p) {
+  const w = p.scroller.clientWidth;
+  const x = GUTTER + PAD + (p.playOnset - p.s.first) * ppuOf(p.s) - p.scroller.scrollLeft;
+  if (x > w - 0.15 * (w - GUTTER) || x < GUTTER)
+    p.scroller.scrollLeft += x - (GUTTER + 0.15 * (w - GUTTER));
+}
+
+function updatePlayButtons() {
+  for (const q of state.panels) {
+    const on = player.playing && player.panel === q;
+    q.play.textContent = on ? "❚❚ Pause" : "▶ Play";
+    q.play.setAttribute("aria-pressed", String(on));
+  }
+}
+
+function updateStatus(p) {
+  if (p.playOnset == null) { p.status.textContent = ""; return; }
+  const pos = positionText(p.s, p.playOnset);
+  const sec = onsetToSec(p.s, p.playOnset) - onsetToSec(p.s, p.s.first);
+  p.status.textContent = (pos ? pos.replace(/beat ([0-9]+)\.[0-9]+/, "beat $1") + " · " : "") + fmtSeconds(Math.max(0, sec));
+}
+
+// Click in a chart: set the start position (and jump there when playing).
+function onChartClick(p, e) {
+  const rect = p.scroller.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  if (mx < GUTTER || my > L.height) return;
+  const ppu = ppuOf(p.s);
+  const onset = clamp(snapOnset(p.s, (mx - GUTTER - PAD + p.scroller.scrollLeft) / ppu + p.s.first, 8 / ppu), p.s.first, p.s.last);
+  if (player.playing && player.panel === p) { startPlayback(p, onset); return; }
+  if (player.playing) stopPlayback();
+  for (const q of state.panels) if (q !== p && q.playOnset != null) { q.playOnset = null; updateStatus(q); requestDraw(q); }
+  player.panel = p;
+  p.playOnset = onset;
+  updateStatus(p);
+  requestDraw(p);
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || e.repeat) return;
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (["input", "textarea", "select", "button", "summary"].includes(tag)) return;
+  const p = player.panel || state.panels[0];
+  if (!p) return;
+  e.preventDefault();
+  togglePlayback(p);
+});
+
+$("speed").addEventListener("input", (e) => {
+  state.settings.speed = +e.target.value / 100;
+  $("speedLabel").textContent = e.target.value + "%";
+  restartPlayback();
+});
+$("metronome").addEventListener("change", (e) => { state.settings.metronome = e.target.checked; });
+$("bpm").addEventListener("input", (e) => {
+  const v = parseFloat(e.target.value);
+  if (v > 0) {
+    state.settings.bpm = v;
+    restartPlayback();
+    state.panels.forEach((p) => { if (p.tableBuilt) buildTable(p); updateStatus(p); });
+  }
+});
 
 // Test hook: a page may define window.IMA_TEST_DATA before this script runs.
 if (window.IMA_TEST_DATA) loadText(JSON.stringify(window.IMA_TEST_DATA), "test data");

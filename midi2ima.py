@@ -56,8 +56,11 @@ def read_varlen(data, pos):
 
 
 def parse_track(data):
-    """Parse one MTrk chunk. Times are absolute, in ticks."""
+    """Parse one MTrk chunk. Times are absolute, in ticks.
+    Each note is [onset, pitch, channel, velocity, duration] (duration None if
+    the note is never switched off)."""
     track = {"name": None, "notes": [], "timeSignatures": [], "tempos": []}
+    sounding = {}          # (channel, pitch) -> indices of notes that are still on
     pos, tick, status = 0, 0, None
     while pos < len(data):
         delta, pos = read_varlen(data, pos)
@@ -101,9 +104,19 @@ def parse_track(data):
         size = 1 if kind in (0xC0, 0xD0) else 2
         if pos + size > len(data):
             break
-        if kind == 0x90 and data[pos + 1] > 0:             # note on (velocity 0 = note off)
-            track["notes"].append((tick, data[pos], channel))
+        if kind == 0x90 and data[pos + 1] > 0:             # note on
+            track["notes"].append([tick, data[pos], channel, data[pos + 1], None])
+            sounding.setdefault((channel, data[pos]), []).append(len(track["notes"]) - 1)
+        elif kind == 0x80 or kind == 0x90:                 # note off (or note on with velocity 0)
+            waiting = sounding.get((channel, data[pos]))
+            if waiting:
+                note = track["notes"][waiting.pop(0)]
+                note[4] = tick - note[0]
         pos += size
+    for waiting in sounding.values():                      # notes never switched off:
+        for i in waiting:                                  # they last until the end of the track
+            note = track["notes"][i]
+            note[4] = (tick - note[0]) or None
     return track
 
 
@@ -203,12 +216,14 @@ def analyse_file(path, args):
 
     time_sigs = [(quant(t), n, d) for (t, n, d) in merge_events(tracks, "timeSignatures")]
     tempos = [(quant(t), us) for (t, us) in merge_events(tracks, "tempos")]
-    notes = {n: [(quant(t), p) for (t, p, c) in selected_notes(tracks[n - 1], args.include_drums)]
+    # per track: (onset, pitch, velocity, duration, channel), onset quantized
+    notes = {n: [(quant(t), p, v, d if d else tpq // 2, c)
+                 for (t, p, c, v, d) in selected_notes(tracks[n - 1], args.include_drums)]
              for n in numbers}
 
     # Grid: the largest number of ticks that divides all note onsets and time
     # signature positions. Onsets are measured from the start of the file.
-    ticks = [t for n in numbers for (t, p) in notes[n]] + [t for (t, n_, d) in time_sigs]
+    ticks = [t for n in numbers for (t, *rest) in notes[n]] + [t for (t, n_, d) in time_sigs]
     ticks_per_unit = reduce(math.gcd, ticks, 0) or tpq
     units_per_quarter = tpq / ticks_per_unit
     if units_per_quarter > FINE_GRID_WARNING and not args.quantize:
@@ -238,9 +253,12 @@ def analyse_file(path, args):
     series = []
     for group in groups:
         pitches = {}
+        playback = []
         for n in group:
-            for (t, p) in notes[n]:
+            for (t, p, v, d, c) in notes[n]:
                 pitches.setdefault(t // ticks_per_unit, set()).add(p)
+                playback.append([t // ticks_per_unit, as_number(round(d / ticks_per_unit, 3)), p, v, c])
+        playback.sort()
         names = [tracks[n - 1]["name"] for n in group]
         if args.per_track:
             label = "%s · track %d" % (base, group[0]) + (" (%s)" % names[0] if names[0] else "")
@@ -251,6 +269,7 @@ def analyse_file(path, args):
             "timing": timing,
             "onsets": sorted(pitches),
             "pitches": [sorted(pitches[o]) for o in sorted(pitches)],
+            "playback": playback,
         })
     return series
 
@@ -369,6 +388,9 @@ def main():
             "spectralWeights": w["spectralWeights"],
             "notes": {"pitches": s["pitches"],
                       "names": [" ".join(note_name(p) for p in ps) for ps in s["pitches"]]},
+            # every note, for playback: [onset, duration, pitch, velocity, channel]
+            # (onset and duration in grid units; channel 9 = drums)
+            "playback": {"notes": s["playback"]},
         })
     text = to_json({"parameters": data["parameters"], "series": out_series}) + "\n"
 

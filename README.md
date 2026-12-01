@@ -155,7 +155,7 @@ How the MIDI file is turned into onsets:
   warns about this; use `--quantize`.
 - Files with SMPTE time division (time in seconds rather than beats) are not supported.
 
-The JSON file has the same structure as the output of `onsets2ima`, with three extra
+The JSON file has the same structure as the output of `onsets2ima`, with four extra
 fields per series:
 
 ```json
@@ -177,6 +177,9 @@ fields per series:
   "notes": {
     "pitches": [[67], [43, 68], [50, 55, 65], ...],
     "names":   ["G4", "G2 G#4", "D3 G3 F4", ...]
+  },
+  "playback": {
+    "notes": [[0, 6, 67, 80, 0], [6, 2, 68, 80, 0], [6, 6, 43, 80, 1], ...]
   }
 }
 ```
@@ -187,6 +190,9 @@ fields per series:
   assumed (`"assumed": true` and `"meterAssumed": true`).
 - `notes.pitches` holds the MIDI note numbers at each onset of `metricWeights.onsets`
   (60 = C4); `notes.names` the same as note names.
+- `playback.notes` lists every analysed note as `[onset, duration, pitch, velocity, channel]`
+  (onset and duration in grid units; the duration can be fractional). The viewer uses it
+  to play the music.
 
 ### Viewing the weights in a browser
 
@@ -201,6 +207,12 @@ the tempo and the pitches come from the file. For other files, set the time sign
 the number of grid units per quarter note (e.g. 4 for sixteenth-note onsets) and the
 onset of the first full bar. Hover over the charts to see the values and notes, open
 *Table* to see all numbers, or use *Save PNG* to export a chart.
+
+*Play* plays the analysed notes with a simple built-in synthesizer, while a cursor follows
+the music in the diagrams. Click in a diagram to start from that point; the space bar
+starts and pauses. A metronome (accent on beat 1) and a speed control help to compare
+what you hear with the metric weights. Files without note data are played as clicks on
+the onsets, at a tempo you set.
 
 ### Reading the output in Python
 
