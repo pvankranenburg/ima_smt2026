@@ -17,7 +17,8 @@
   --border: #e2e1dc;
   --grid: #ebeae6;           /* horizontal gridlines */
   --beat-line: #e4e3de;      /* beat lines */
-  --bar-line: #a8a7a1;       /* bar lines (start of a full bar) */
+  --bar-line: #8f8e88;       /* bar lines (start of a bar) */
+  --bar-shade: #f1f0ec;      /* background of every other bar */
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
   --text-muted: #77766f;
@@ -37,7 +38,8 @@
     --border: #2f2f2c;
     --grid: #282826;
     --beat-line: #2c2c2a;
-    --bar-line: #6e6d67;
+    --bar-line: #7f7e78;
+    --bar-shade: #232321;
     --text-primary: #f0efec;
     --text-secondary: #c3c2b7;
     --text-muted: #96958d;
@@ -792,6 +794,7 @@ function readColors() {
   const g = (n) => cs.getPropertyValue(n).trim();
   colors = {
     surface: g("--surface-1"), grid: g("--grid"), beat: g("--beat-line"), bar: g("--bar-line"),
+    shade: g("--bar-shade"),
     text: g("--text-primary"), text2: g("--text-secondary"), muted: g("--text-muted"),
     metric: g("--metric"), spectral: g("--spectral"), note: g("--note-mark"), hover: g("--hover"),
   };
@@ -847,13 +850,32 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr) {
   ctx.rect(GUTTER, 0, width - GUTTER, L.height);
   ctx.clip();
 
+  // alternating background: every bar with an even number is shaded
+  const secs = sectionsOf(s);
+  if (secs) {
+    ctx.fillStyle = C.shade;
+    const from = Math.max(visFrom, s.first), to = Math.min(visTo, s.last + PAD / ppu);
+    for (const sec of secs) {
+      if (sec.bar * ppu < 12) continue;                    // too narrow: lines only
+      const lo = Math.max(from, sec.start), hi = Math.min(to, sec.end);
+      if (hi <= lo) continue;
+      const k0 = Math.floor((lo - sec.anchor) / sec.bar + 1e-9);
+      const k1 = Math.floor((hi - sec.anchor) / sec.bar - 1e-9);
+      for (let k = k0; k <= k1; k++) {
+        if ((sec.firstBar + k) % 2 !== 0) continue;
+        const a = Math.max(lo, sec.anchor + k * sec.bar), b = Math.min(hi, sec.anchor + (k + 1) * sec.bar);
+        const xa = snap(toX(a)), xb = snap(toX(b));
+        ctx.fillRect(xa, L.chart1Top, xb - xa, L.notesTop + L.notesH - L.chart1Top);
+      }
+    }
+  }
+
   // horizontal gridlines
   ctx.fillStyle = C.grid;
   for (const ch of charts)
     for (const t of ch.scale.ticks) hline(GUTTER, width, ch.top + ch.h - (t / ch.scale.top) * ch.h);
 
   // beat lines and bar lines, per meter section
-  const secs = sectionsOf(s);
   const barLabels = [];     // [x, bar number]
   const meterLabels = [];   // [x, "3/4"] where the meter changes
   if (secs) {
@@ -915,28 +937,33 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr) {
     }
   }
 
-  // bar numbers, skipping labels that would overlap the previous one
+  // bar numbers, centred on their bar line; labels that would overlap the
+  // previous one are skipped
   ctx.textBaseline = "top";
-  ctx.textAlign = "left";
+  ctx.textAlign = "center";
   ctx.font = "11px " + FONT;
   ctx.fillStyle = C.muted;
   let lastEnd = -Infinity;
   barLabels.sort((a, b) => a[0] - b[0]);
   for (const [x, text] of barLabels) {
-    if (x + 3 < lastEnd + 4) continue;
-    ctx.fillText(text, snap(x) + 3, L.axisTop + 3);
-    lastEnd = x + 3 + ctx.measureText(text).width;
+    const half = ctx.measureText(text).width / 2;
+    if (x - half < lastEnd + 4) continue;
+    ctx.fillText(text, snap(x), L.axisTop + 3);
+    lastEnd = x + half;
   }
 
-  // time signatures at the start of each meter section
+  // time signatures, centred on the bar line where each meter section starts
+  // (shifted right only if they would overlap the previous one)
   ctx.font = "600 11px " + FONT;
   ctx.fillStyle = C.text2;
   lastEnd = -Infinity;
   for (const [x, text] of meterLabels) {
-    const tx = Math.max(snap(x) + 3, lastEnd + 6);   // shift right instead of overlapping
-    ctx.fillText(text, tx, L.meterTop + 3);
-    lastEnd = tx + ctx.measureText(text).width;
+    const half = ctx.measureText(text).width / 2;
+    const cx = Math.max(snap(x), lastEnd + 6 + half);
+    ctx.fillText(text, cx, L.meterTop + 3);
+    lastEnd = cx + half;
   }
+  ctx.textAlign = "left";
 
   // hover crosshair
   if (hover != null) {
