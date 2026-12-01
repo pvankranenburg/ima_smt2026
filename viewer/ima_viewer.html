@@ -1296,7 +1296,7 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
     ctx.fillStyle = C.shade;
     const from = Math.max(visFrom, s.first), to = Math.min(visTo, s.last + PAD / ppu);
     for (const sec of secs) {
-      if ((sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu < 12) continue;   // too narrow: lines only
+      if ((sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu < 12) continue;   // too narrow: bar lines instead
       const lo = Math.max(from, sec.start), hi = Math.min(to, sec.end);
       if (hi <= lo) continue;
       const k0 = Math.floor((lo - sec.anchor) / sec.bar + 1e-9);
@@ -1340,7 +1340,11 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
           vline(x, L.chart2Top, L.chart2Top + L.chart2H);
         }
       }
-      if ((sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu >= 3) {
+      const fullBar = sec.perMeasure ? sec.beat * sec.num : sec.bar;
+      if (fullBar * ppu >= 3) {
+        // bar lines only where the bars are not shaded (zoomed far out):
+        // otherwise the alternating background marks the bars
+        const drawLines = fullBar * ppu < 12;
         ctx.fillStyle = C.bar;
         const k0 = Math.ceil((lo - sec.anchor) / sec.bar - 1e-9);
         const k1 = Math.floor((hi - sec.anchor) / sec.bar + 1e-9);
@@ -1350,7 +1354,7 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
         const every = steps.find((n) => n * (sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu >= 40) || 10000;
         for (let k = k0; k <= k1; k++) {
           const x = toX(sec.anchor + k * sec.bar);
-          vline(x, L.chart1Top, L.notesTop + L.notesH);
+          if (drawLines) vline(x, L.chart1Top, L.notesTop + L.notesH);
           const barNo = sec.firstBar + k;
           const sectionStart = k === 0 && (!sec.perMeasure || sec.showMeter);
           if (sectionStart || ((barNo - 1) % every + every) % every === 0) barLabels.push([x, String(barNo)]);
@@ -1472,7 +1476,9 @@ function drawBars(ctx, ch, toX, visFrom, visTo, width, spacing, dpr) {
   const i0 = lowerBound(on, visFrom);
   ctx.fillStyle = ch.color;
   if (spacing >= 3) {
-    const bw = Math.min(24, Math.max(1, spacing - 2));
+    // normally a 2 px gap; at low zoom at least ~3 px wide, keeping at least
+    // a 1 px gap
+    const bw = Math.min(24, Math.max(spacing - 2, Math.min(3, spacing - 1)));
     const r = bw >= 6 ? Math.min(4, bw / 2) : 0;
     ctx.beginPath();
     for (let i = i0; i < on.length && on[i] <= visTo; i++) {
@@ -1491,7 +1497,7 @@ function drawBars(ctx, ch, toX, visFrom, visTo, width, spacing, dpr) {
       const c = Math.floor(toX(on[i]) * dpr);
       if (c >= 0 && c < cols && vals[i] > colMax[c]) colMax[c] = vals[i];
     }
-    const cw = Math.max(1, Math.round(dpr)) / dpr;
+    const cw = 2;
     for (let c = 0; c < cols; c++) {
       const v = colMax[c];
       if (!(v > 0)) continue;
