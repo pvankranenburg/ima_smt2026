@@ -29,6 +29,7 @@
   --focus: #2a78d6;
   --error-bg: #fdecec;
   --error-text: #8f1d1d;
+  --row-current: #fbdcdc;    /* table row at the playback position */
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -50,6 +51,7 @@
     --focus: #3987e5;
     --error-bg: #3a1c1c;
     --error-text: #f3b4b4;
+    --row-current: #4a2525;
   }
 }
 
@@ -141,6 +143,9 @@ th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-s
 td.left, th.left { text-align: left; }
 tr.has-note td { color: var(--text-primary); }
 tr:not(.has-note) td { color: var(--text-muted); }
+.table-host tbody tr { cursor: pointer; }
+.table-host tbody tr:hover td { background: var(--grid); }
+.table-host tbody tr.current td { background: var(--row-current); color: var(--text-primary); font-weight: 600; }
 
 #tooltip {
   position: fixed; z-index: 20; pointer-events: none; display: none;
@@ -383,7 +388,8 @@ tr:not(.has-note) td { color: var(--text-muted); }
           Scroll horizontally with a trackpad, the scroll bar or Shift + mouse wheel.</li>
         <li><b>Weights</b>: <i>Normalized</i> (divided by the maximum of the series) or <i>Raw</i> (sums of L<sup>p</sup>).</li>
         <li><b>Hover</b> over a chart to see the onset, its position (bar, beat), the time, the notes and both weights.</li>
-        <li><b>Table</b> (below each series) lists all values.</li>
+        <li><b>Table</b> (below each series) lists all values. While it is open, the row at the playback position
+          is highlighted and follows the playback; click a row to set the playback position there.</li>
         <li><b>Save PNG</b> saves the whole series as an image; <b>Save PDF</b> as a vector PDF with a tight bounding
           box (in light colours, e.g. for LaTeX).</li>
       </ul>
@@ -1206,7 +1212,7 @@ function buildPanels() {
     sec.append(head, wrap, det);
     host.appendChild(sec);
 
-    const p = { s, sec, canvas, scroller, spacer, tableHost, info, meta, status, play,
+    const p = { s, sec, canvas, scroller, spacer, tableHost, info, meta, status, play, details: det,
                 visible: false, hover: null, pending: false, tableBuilt: false, playOnset: null };
     sec.__panel = p;
     scroller.__panel = p;
@@ -1217,7 +1223,19 @@ function buildPanels() {
     pdf.addEventListener("click", () => exportPdf(p));
     play.addEventListener("click", () => togglePlayback(p));
     scroller.addEventListener("click", (e) => onChartClick(p, e));
-    det.addEventListener("toggle", () => { if (det.open && !p.tableBuilt) buildTable(p); });
+    det.addEventListener("toggle", () => {
+      if (!det.open) return;
+      if (!p.tableBuilt) buildTable(p);
+      else markTableRow(p, p.playOnset, "auto");
+    });
+    // click a row: set the playback position there
+    tableHost.addEventListener("click", (e) => {
+      const tr = e.target.closest && e.target.closest("tbody tr");
+      if (!tr || tr.dataset.onset == null) return;
+      setPosition(p, +tr.dataset.onset);
+      followCursor(p);
+      requestDraw(p);
+    });
     visibilityObserver.observe(sec);
     resizeObserver.observe(scroller);
     updateSpacer(p);
@@ -1677,6 +1695,7 @@ function buildTable(p) {
     thead.appendChild(th);
   }
   const tbody = table.createTBody();
+  const rows = new Map();               // onset -> table row
   // merge the (sorted) metric and spectral onsets
   const a = s.m.on, b = s.sp.on;
   let i = 0, j = 0, n = 0;
@@ -1686,6 +1705,8 @@ function buildTable(p) {
     const si = j < b.length && b[j] === onset ? j : -1;
     const tr = tbody.insertRow();
     if (mi >= 0) tr.className = "has-note";
+    tr.dataset.onset = onset;
+    rows.set(onset, tr);
     const cells = [[fmtNum(onset), false], [positionText(s, onset), true]];
     if (hasTime) cells.push([fmtSeconds(secondsAt(s, onset)), false]);
     cells.push([mi >= 0 ? (s.noteNames ? s.noteNames[mi] : "●") : "", true],
@@ -1704,6 +1725,33 @@ function buildTable(p) {
     p.tableHost.appendChild(note);
   }
   p.tableBuilt = true;
+  p.rows = rows;
+  p.currentRow = null;
+  markTableRow(p, p.playOnset, "auto");
+}
+
+// Highlight the table row at an onset (only when the table is open) and
+// scroll the table box (not the page) so that it is visible.
+//   mode "exact": the row of this onset; "note": the row of the most recent
+//   note at or before it (used during playback); "auto": exact if it exists.
+function markTableRow(p, onset, mode) {
+  let tr = null;
+  if (onset != null && p.rows && p.details.open) {
+    tr = mode !== "note" ? p.rows.get(onset) || null : null;
+    if (!tr && mode !== "exact") {
+      const on = p.s.m.on, i = lowerBound(on, onset + 1e-9) - 1;
+      if (i >= 0) tr = p.rows.get(on[i]) || null;
+    }
+  }
+  if (tr === p.currentRow) return;
+  if (p.currentRow) p.currentRow.classList.remove("current");
+  p.currentRow = tr;
+  if (!tr) return;
+  tr.classList.add("current");
+  const host = p.tableHost, head = host.querySelector("thead").offsetHeight;
+  const hr = host.getBoundingClientRect(), r = tr.getBoundingClientRect();
+  if (r.top < hr.top + head || r.bottom > hr.bottom)
+    host.scrollTop += r.top - hr.top - head - (host.clientHeight - head) / 3;
 }
 
 // ---------------------------------------------------------------------------
@@ -1981,6 +2029,7 @@ function stopPlayback() {
   updateStatus(p);
   requestDraw(p);
   scoreMark("playing", p.playOnset);   // keep the notes at the paused position marked
+  markTableRow(p, p.playOnset, "note");
 }
 
 function togglePlayback(p) {
@@ -2029,6 +2078,7 @@ function playbackFrame() {
   if (p.visible) drawPanel(p);
   const playing = scoreMark("playing", p.playOnset);
   if (playing && $("scoreFollow").checked) scrollScoreTo(playing);
+  markTableRow(p, p.playOnset, "note");
   updateStatus(p);
   requestAnimationFrame(playbackFrame);
 }
@@ -2071,9 +2121,10 @@ function setPosition(p, onset) {
   onset = clamp(onset, p.s.first, p.s.last);
   if (player.playing && player.panel === p) { startPlayback(p, onset); return; }
   if (player.playing) stopPlayback();
-  for (const q of state.panels) if (q !== p && q.playOnset != null) { q.playOnset = null; updateStatus(q); requestDraw(q); }
+  for (const q of state.panels) if (q !== p && q.playOnset != null) { q.playOnset = null; updateStatus(q); requestDraw(q); markTableRow(q, null); }
   player.panel = p;
   p.playOnset = onset;
+  markTableRow(p, onset, "exact");
   updateStatus(p);
   requestDraw(p);
   // the notes at this position in red, and the score scrolled to them
