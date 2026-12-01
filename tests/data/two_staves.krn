@@ -1,0 +1,33 @@
+!!!OTL: Two staves test
+**kern	**kern
+*I"Bass	*I"Melody
+*clefF4	*clefG2
+*M3/4	*M3/4
+*k[f#]	*k[f#]
+*MM96	*MM96
+4r	4d
+=1	=1
+2.G	4g
+.	4b
+.	4dd
+=2	=2
+4D	12cc
+.	12b
+.	12a
+2G	[4g
+.	4g]
+=3	=3
+4C	4g 4b
+4E	4gg
+4G	4ff#
+=4	=4
+*M2/4	*M2/4
+2C	4ee
+.	4dd
+=5	=5
+4D	4cc
+4DD	4b
+=6	=6
+2GG	2g
+==	==
+*-	*-

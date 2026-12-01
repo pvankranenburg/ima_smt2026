@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="https://music-encoding.org/schema/dev/mei-all.rng" type="application/xml" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<?xml-model href="https://music-encoding.org/schema/dev/mei-all.rng" type="application/xml" schematypens="http://purl.oclc.org/dsdl/schematron"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="6.0-dev">
+   <meiHead xml:id="m1e0mum">
+      <fileDesc xml:id="fmblbcu">
+         <titleStmt xml:id="t16qfexd">
+            <title />
+            <respStmt />
+         </titleStmt>
+         <pubStmt xml:id="p1a4riui" />
+      </fileDesc>
+      <encodingDesc xml:id="e9ptu7o">
+         <appInfo xml:id="a1t7ccug">
+            <application xml:id="a18d7x1a" isodate="2026-12-01T20:28:02" version="6.4.1-fbe8f46">
+               <name xml:id="n1hgbs55">Verovio</name>
+               <p xml:id="p14z9ird">Transcoded from MusicXML</p>
+            </application>
+         </appInfo>
+      </encodingDesc>
+   </meiHead>
+   <music>
+      <body>
+         <mdiv xml:id="v1m7q6un">
+            <score xml:id="w1y0r59m">
+               <scoreDef xml:id="x15hvg8q">
+                  <staffGrp xml:id="z1kzkz4d">
+                     <staffDef xml:id="P1" n="1" lines="5" ppq="6">
+                        <label xml:id="a14znns2">Melody</label>
+                        <clef xml:id="kqd1h1" shape="G" line="2" />
+                        <keySig xml:id="lt39rti" sig="1s" />
+                        <meterSig xml:id="m18ag5h2" count="3" unit="4" />
+                     </staffDef>
+                  </staffGrp>
+               </scoreDef>
+               <section xml:id="ydldvew">
+                  <expansion plist="#rl84quo #s1ymt91l #s1ymt91l #t206lex" xml:id="u1c0l2l6" />
+                  <section xml:id="rl84quo">
+                     <measure xml:id="ngt46nm" metcon="false" n="0">
+                        <mNum xml:id="wirmtfa" />
+                        <staff xml:id="x1rxgyhf" n="1">
+                           <layer xml:id="d1ftaxlh" n="1">
+                              <note xml:id="e2c3fxw" dur.ppq="6" dur="4" oct="4" pname="d" />
+                           </layer>
+                        </staff>
+                        <tempo xml:id="y1mmzeiq" place="above" staff="1" tstamp="1" midi.bpm="96" mm="96" mm.unit="4">
+                           <rend xml:id="z1ckhk74" glyph.auth="smufl"></rend> = 96</tempo>
+                     </measure>
+                     <measure xml:id="f1j94nm6" n="1">
+                        <staff xml:id="odf7xvb" n="1">
+                           <layer xml:id="p1pb8t4h" n="1">
+                              <note xml:id="q1462y1z" dur.ppq="6" dur="4" oct="4" pname="g" />
+                              <note xml:id="r1f41ip8" dur.ppq="6" dur="4" oct="4" pname="b" />
+                              <note xml:id="s1ywzx17" dur.ppq="6" dur="4" oct="5" pname="d" />
+                           </layer>
+                        </staff>
+                     </measure>
+                     <measure xml:id="tmgpudo" n="2">
+                        <staff xml:id="ctxhno0" n="1">
+                           <layer xml:id="d1m0jxmp" n="1">
+                              <tuplet xml:id="e1dlt29l" num="3" numbase="2">
+                                 <note xml:id="f1rcsr44" dur.ppq="2" dur="8" oct="5" pname="c" />
+                                 <note xml:id="g1jj5w9g" dur.ppq="2" dur="8" oct="4" pname="b" />
+                                 <note xml:id="hkfhpm1" dur.ppq="2" dur="8" oct="4" pname="a" />
+                              </tuplet>
+                              <note xml:id="i1im5mzd" dur.ppq="6" dur="4" oct="4" pname="g" />
+                              <note xml:id="k1elgqb" dur.ppq="6" dur="4" oct="4" pname="g" />
+                           </layer>
+                        </staff>
+                        <tie xml:id="j12ywutb" startid="#i1im5mzd" endid="#k1elgqb" />
+                     </measure>
+                     <measure xml:id="l1p2mxot" n="3">
+                        <staff xml:id="u16h3yqu" n="1">
+                           <layer xml:id="vj4e8dq" n="1">
+                              <chord xml:id="x1el1zg9" dur.ppq="6" dur="4">
+                                 <note xml:id="wp28r71" oct="4" pname="g" />
+                                 <note xml:id="yio65qy" oct="4" pname="b" />
+                              </chord>
+                              <note xml:id="z10khl4i" dur.ppq="0" dur="8" oct="5" pname="a" grace="unacc" stem.mod="1slash" />
+                              <note xml:id="a40ijae" dur.ppq="6" dur="4" oct="5" pname="g" />
+                              <note xml:id="b1awny8p" dur.ppq="6" dur="4" oct="5" pname="f" accid.ges="s" />
+                           </layer>
+                        </staff>
+                     </measure>
+                     <scoreDef xml:id="n1hlr0mm">
+                        <meterSig xml:id="o1v38bq0" count="2" unit="4" />
+                     </scoreDef>
+                     <measure xml:id="d19ui4z7" n="4">
+                        <staff xml:id="m1cap7p8" n="1">
+                           <layer xml:id="pykdbzn" n="1">
+                              <note xml:id="q5h031b" dur.ppq="6" dur="4" oct="5" pname="e" />
+                              <note xml:id="rxucijx" dur.ppq="6" dur="4" oct="5" pname="d" />
+                           </layer>
+                        </staff>
+                     </measure>
+                  </section>
+                  <section xml:id="s1ymt91l">
+                     <measure xml:id="s4anlk6" left="rptstart" right="rptend" n="5">
+                        <staff xml:id="btb677j" n="1">
+                           <layer xml:id="c16w0i2h" n="1">
+                              <note xml:id="d1pxfger" dur.ppq="6" dur="4" oct="5" pname="c" />
+                              <note xml:id="e1ksqajl" dur.ppq="6" dur="4" oct="4" pname="b" />
+                           </layer>
+                        </staff>
+                     </measure>
+                  </section>
+                  <section xml:id="t206lex">
+                     <measure xml:id="f1u9zlqk" right="end" n="6">
+                        <staff xml:id="o2jumes" n="1">
+                           <layer xml:id="p134w5fm" n="1">
+                              <note xml:id="qaos7sd" dur.ppq="12" dur="2" oct="4" pname="g" />
+                           </layer>
+                        </staff>
+                     </measure>
+                  </section>
+               </section>
+            </score>
+         </mdiv>
+      </body>
+   </music>
+</mei>

@@ -159,6 +159,20 @@ tr:not(.has-note) td { color: var(--text-muted); }
 .help summary { cursor: pointer; }
 .help code { font-size: 12px; }
 .hidden { display: none !important; }
+.score-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 8px; }
+.score-head h2 { font-size: 15px; margin: 0; font-weight: 650; }
+.score-head label { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+.score-legend { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.score-legend .ramp { width: 120px; height: 10px; border-radius: 3px; }
+.score-view {
+  background: #ffffff; color: #000000; border: 1px solid var(--border); border-radius: 8px;
+  max-height: 50vh; overflow: auto; position: relative;
+}
+.score-view svg { display: block; margin: 0 auto; }
+.score-view g.note { cursor: pointer; }
+.score-view g.note.hovered .notehead, .score-view g.note.hovered .notehead use { fill: #6250d6 !important; }
+.score-view g.note.playing .notehead, .score-view g.note.playing .notehead use { fill: #e34948 !important; }
+.score-view .score-message { padding: 16px; color: #52514e; font-size: 13px; }
 .control input:disabled, .control select:disabled { opacity: 0.55; }
 .panel-head .source { color: var(--text-secondary); font-size: 12px; }
 .badge {
@@ -179,9 +193,10 @@ tr:not(.has-note) td { color: var(--text-muted); }
 
   <section class="card">
     <div class="drop-zone" id="dropZone">
-      <label><button type="button" id="pickBtn">Choose JSON file…</button></label>
-      <input type="file" id="fileInput" accept=".json,application/json" class="hidden">
-      <span class="hint">or drop the file on this page, or paste its contents (Ctrl/Cmd+V).</span>
+      <label><button type="button" id="pickBtn">Choose file…</button></label>
+      <input type="file" id="fileInput" accept=".mid,.midi,.kar,.mei,.musicxml,.xml,.mxl,.krn,.abc,.json,application/json" class="hidden">
+      <span class="hint">MIDI, MusicXML (.musicxml, .xml, .mxl), MEI, Humdrum (.krn), ABC, or JSON
+        (from onsets2ima / midi2ima.py). Or drop the file on this page, or paste JSON (Ctrl/Cmd+V).</span>
     </div>
     <details class="paste">
       <summary>Paste JSON text</summary>
@@ -192,11 +207,54 @@ tr:not(.has-note) td { color: var(--text-muted); }
     <div class="file-info" id="fileInfo"></div>
   </section>
 
+  <section class="card controls hidden" id="convertCard" aria-label="Analysis settings">
+    <div class="control">
+      <span>IMA parameters</span>
+      <div class="row">
+        <label class="row">l <input type="number" id="convL" class="narrow" min="1" step="1" value="2" aria-label="minimal length l"></label>
+        <label class="row">p <input type="number" id="convP" class="narrow" min="0" step="1" value="2" aria-label="exponent p"></label>
+      </div>
+    </div>
+    <div class="control">
+      <span>Series</span>
+      <select id="convPerTrack" aria-label="Series">
+        <option value="merge">all selected parts merged</option>
+        <option value="per">one series per track / staff</option>
+      </select>
+    </div>
+    <div class="control">
+      <span>Drums (MIDI channel 10 / percussion staves)</span>
+      <select id="convDrums" aria-label="Drums">
+        <option value="off">leave out</option>
+        <option value="play">playback only</option>
+        <option value="analyse">analyse</option>
+      </select>
+    </div>
+    <div class="control" id="quantizeControl">
+      <span>Quantize onsets</span>
+      <select id="convQuantize" aria-label="Quantize onsets">
+        <option value="0">off</option>
+        <option value="4">1/4</option><option value="8">1/8</option><option value="12">1/12 (eighth triplets)</option>
+        <option value="16">1/16</option><option value="24">1/24 (16th + triplets)</option>
+        <option value="32">1/32</option><option value="48">1/48</option><option value="64">1/64</option>
+      </select>
+    </div>
+    <div class="control">
+      <span>&nbsp;</span>
+      <button type="button" id="downloadJson" title="Save the analysis as JSON (same format as midi2ima.py)">Download JSON</button>
+    </div>
+    <div class="control" style="flex-basis: 100%">
+      <span id="trackListTitle">Tracks</span>
+      <div class="row" id="trackList" style="flex-wrap: wrap; gap: 4px 14px"></div>
+    </div>
+    <div class="note" id="convWarnings" style="flex-basis: 100%"></div>
+  </section>
+
   <section class="card controls hidden" id="controls" aria-label="Display settings">
     <div class="control hidden" id="meterSourceControl">
       <span>Meter</span>
       <div class="seg" role="group" aria-label="Meter">
-        <button type="button" id="fileMeterBtn" aria-pressed="true">From MIDI file</button>
+        <button type="button" id="fileMeterBtn" aria-pressed="true">From file</button>
         <button type="button" id="manualMeterBtn" aria-pressed="false">Manual</button>
       </div>
     </div>
@@ -258,6 +316,23 @@ tr:not(.has-note) td { color: var(--text-muted); }
     </div>
   </section>
 
+  <section class="card hidden" id="scoreCard" aria-label="Score">
+    <div class="score-head">
+      <h2>Score</h2>
+      <label>Colour notes by
+        <select id="scoreColor">
+          <option value="metric">metric weight</option>
+          <option value="spectral">spectral weight</option>
+          <option value="none">none</option>
+        </select>
+      </label>
+      <span class="score-legend" id="scoreLegend"></span>
+      <label><input type="checkbox" id="scoreFollow" checked> follow playback</label>
+      <span class="note">Click a note to set the playback position.</span>
+    </div>
+    <div class="score-view" id="scoreView"></div>
+  </section>
+
   <div id="panels"></div>
 
   <section class="card help">
@@ -290,6 +365,9 @@ tr:not(.has-note) td { color: var(--text-muted); }
 </main>
 <div id="tooltip" role="status" aria-live="polite"></div>
 
+<script src="js/ima.js"></script>
+<script src="js/midi.js"></script>
+<script src="js/score.js"></script>
 <script>
 "use strict";
 
@@ -315,6 +393,8 @@ const state = {
   params: null,
   series: [],      // prepared series
   panels: [],
+  source: null,    // MIDI or score file analysed in the browser: {kind, name, ...}
+  converted: null, // its analysis (JSON structure of midi2ima.py)
   settings: {
     meterSource: "file",   // "file": meter from the JSON (midi2ima.py); "manual": the inputs
     num: 4, den: 4, upq: 4, downbeat: 0,
@@ -346,6 +426,16 @@ function loadText(text, sourceName) {
     showError("This is not valid JSON: " + e.message);
     return;
   }
+  state.source = null;                       // not converted in the browser
+  $("convertCard").classList.add("hidden");
+  loadData(data, sourceName, false);
+  updateScoreView();
+}
+
+// Show analysis data (onsets2ima / midi2ima.py JSON structure). With keepView,
+// the zoom and the meter settings stay as they are (used after changing the
+// analysis settings).
+function loadData(data, sourceName, keepView) {
   let series;
   try {
     series = prepareData(data);
@@ -363,14 +453,27 @@ function loadText(text, sourceName) {
     (sourceName ? sourceName + " · " : "") + series.length + " series" +
     (p ? " · parameters l = " + p.l + ", p = " + p.p : "");
 
-  // Defaults for the manual meter: from the first series with timing, or simple guesses.
   const st = state.settings;
   const timed = series.find((s) => s.timing);
+  if (keepView) {
+    $("meterSourceControl").classList.toggle("hidden", !timed);
+    $("bpmControl").classList.toggle("hidden", series.every((x) => x.timing && x.timing.tempoMap));
+    setMeterSource(timed ? st.meterSource : "manual", false);
+    $("controls").classList.remove("hidden");
+    const scrolls = state.panels.map((p) => p.scroller.scrollLeft);
+    buildPanels();
+    state.panels.forEach((p, i) => { if (scrolls[i] != null) p.scroller.scrollLeft = scrolls[i]; });
+    setPxq(st.pxq, false);
+    return;
+  }
+  // Defaults for the manual meter: from the first series with timing, or simple guesses.
   if (timed) {
     const ts = timed.timing.timeSignatures;
     const main = ts.length > 1 && ts[1].onset - ts[0].onset < barLength(ts[1], timed.timing.unitsPerQuarter) ? ts[1] : ts[0];
     st.num = main.numerator; st.den = main.denominator;
     st.upq = timed.timing.unitsPerQuarter; st.downbeat = main.onset;
+    const firstFull = timed.timing.sections.find((x) => x.perMeasure && x.firstBar >= 1);
+    if (firstFull) st.downbeat = firstFull.anchor;
   } else {
     st.downbeat = series[0].first;
   }
@@ -449,7 +552,7 @@ function prepareTiming(t, idx) {
     ticksPerQuarter: t.ticksPerQuarter, ticksPerUnit: t.ticksPerUnit,
     timeSignatures: ts, tempos,
     meterAssumed: !!t.meterAssumed, quantizedTo: t.quantizedTo,
-    sections: buildSections(ts, upq),
+    sections: Array.isArray(t.measures) && t.measures.length ? buildMeasureSections(t.measures, ts, upq) : buildSections(ts, upq),
     tempoMap: buildTempoMap(tempos, upq),
   };
 }
@@ -520,11 +623,19 @@ function gcdOfSteps(series) {
   return g;
 }
 
-// File picker, drag and drop, paste
+// File picker, drag and drop, paste. MIDI files are recognized by their header.
+function handleFile(f) {
+  f.arrayBuffer().then((buf) => {
+    const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+    if (String.fromCharCode(...head) === "MThd") return loadMidi(buf, f.name);
+    if (ScoreConv.formatOf(f.name, head)) return loadScore(buf, f.name);
+    loadText(new TextDecoder().decode(buf), f.name);
+  });
+}
 $("pickBtn").addEventListener("click", () => $("fileInput").click());
 $("fileInput").addEventListener("change", (e) => {
   const f = e.target.files[0];
-  if (f) f.text().then((t) => loadText(t, f.name));
+  if (f) handleFile(f);
   e.target.value = "";
 });
 let dragDepth = 0;
@@ -536,7 +647,7 @@ document.addEventListener("drop", (e) => {
   dragDepth = 0;
   $("dropZone").classList.remove("dragging");
   const f = e.dataTransfer.files[0];
-  if (f) f.text().then((t) => loadText(t, f.name));
+  if (f) handleFile(f);
   else {
     const t = e.dataTransfer.getData("text/plain");
     if (t) loadText(t, "");
@@ -549,6 +660,236 @@ document.addEventListener("paste", (e) => {
   if (t && t.trim()) { e.preventDefault(); loadText(t, "pasted text"); }
 });
 $("pasteLoad").addEventListener("click", () => loadText($("pasteArea").value, "pasted text"));
+
+// ---------------------------------------------------------------------------
+// Analysis in the browser (MIDI files): conversion settings -> JSON -> loadData
+// ---------------------------------------------------------------------------
+function loadMidi(buf, name) {
+  let midi;
+  try {
+    midi = MidiConv.parse(buf);
+  } catch (e) {
+    showError(name + ": " + e.message);
+    return;
+  }
+  state.source = { kind: "midi", name, midi };
+  showSourceSettings(MidiConv.trackInfo(midi), "Tracks", true);
+  runConversion(false);
+}
+
+// Score files (MEI, MusicXML, Humdrum, ABC) are read with Verovio.
+function loadScore(buf, name) {
+  showError("");
+  $("fileInfo").textContent = name + " · reading the score…";
+  ScoreConv.load(name, buf).then((score) => {
+    state.source = { kind: "score", name, score };
+    showSourceSettings(ScoreConv.trackInfo(score), "Staves", false);
+    runConversion(false);
+  }).catch((e) => { $("fileInfo").textContent = ""; showError(name + ": " + e.message); });
+}
+
+// Track (MIDI) or staff (score) checkboxes and the analysis settings card.
+function showSourceSettings(parts, title, quantize) {
+  const list = $("trackList");
+  list.textContent = "";
+  $("trackListTitle").textContent = title;
+  for (const t of parts) {
+    if (!t.notes) continue;
+    const label = el("label", "row");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = true;
+    cb.value = t.number;
+    cb.addEventListener("change", () => runConversion(true));
+    label.append(cb, " " + t.number + ": " + (t.name || "(no name)") + " · " + t.notes + " notes" + (t.drums ? " · drums" : ""));
+    list.appendChild(label);
+  }
+  $("quantizeControl").classList.toggle("hidden", !quantize);
+  $("convertCard").classList.remove("hidden");
+}
+
+function conversionOptions() {
+  const tracks = [...$("trackList").querySelectorAll("input:checked")].map((cb) => +cb.value);
+  const drums = $("convDrums").value;
+  return {
+    l: Math.max(1, parseInt($("convL").value, 10) || 2),
+    p: Math.max(0, parseInt($("convP").value, 10) || 0),
+    tracks, perTrack: $("convPerTrack").value === "per",
+    includeDrums: drums === "analyse", playDrums: drums === "play",
+    quantize: +$("convQuantize").value,
+  };
+}
+
+function runConversion(keepView) {
+  const src = state.source;
+  if (!src) return;
+  const opts = conversionOptions();
+  if (!opts.tracks.length) { showError("Select at least one " + (src.kind === "score" ? "staff." : "track.")); return; }
+  let result;
+  try {
+    result = src.kind === "score" ? ScoreConv.convert(src.score, src.name, opts) : MidiConv.convert(src.midi, src.name, opts);
+  } catch (e) {
+    showError(src.name + ": " + e.message);
+    return;
+  }
+  showError("");
+  $("convWarnings").textContent = result.warnings.length ? "Note: " + result.warnings.join(" · ") : "";
+  state.converted = { parameters: result.parameters, series: result.series };
+  loadData(state.converted, src.name, keepView && state.panels.length > 0);
+  updateScoreView();
+}
+
+["convL", "convP", "convPerTrack", "convDrums", "convQuantize"].forEach((id) =>
+  $(id).addEventListener("change", () => runConversion(true)));
+
+$("downloadJson").addEventListener("click", () => {
+  if (!state.converted || !state.source) return;
+  const blob = new Blob([IMA.toJSON(state.converted) + "\n"], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = state.source.name.replace(/\.[^.]+$/, "") + ".json";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+});
+
+// ---------------------------------------------------------------------------
+// Score view (score files): the score drawn by Verovio, noteheads coloured by
+// their weight, sounding notes highlighted during playback, click to set the
+// playback position.
+// ---------------------------------------------------------------------------
+// sequential blue ramp (light = low weight, dark = high weight)
+const SCORE_RAMP = ["#86b6ef", "#6da7ec", "#5598e7", "#3987e5", "#2a78d6", "#256abf", "#1c5cab", "#184f95", "#104281", "#0d366b"];
+const NOT_ANALYSED = "#b0afa9";
+const scoreState = { rendered: null, notes: [], ons: [], byId: new Map(), elements: new Map(), maxDur: 0,
+                     marked: { playing: new Set(), hovered: new Set() } };
+
+function rampColor(w) {
+  const x = clamp(w, 0, 1) * (SCORE_RAMP.length - 1), i = Math.min(Math.floor(x), SCORE_RAMP.length - 2), f = x - i;
+  const a = parseInt(SCORE_RAMP[i].slice(1), 16), b = parseInt(SCORE_RAMP[i + 1].slice(1), 16);
+  const mix = (sh) => Math.round(((a >> sh) & 255) * (1 - f) + ((b >> sh) & 255) * f);
+  return "rgb(" + mix(16) + "," + mix(8) + "," + mix(0) + ")";
+}
+
+async function updateScoreView() {
+  const card = $("scoreCard");
+  if (!state.source || state.source.kind !== "score" || !state.converted) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const upq = state.converted.series[0].timing.unitsPerQuarter;
+  scoreState.notes = state.source.score.notes
+    .map((n) => ({ ids: [n.id].concat(n.chain || []), on: Math.round(n.q * upq), end: n.qEnd * upq, staff: n.staff }))
+    .sort((a, b) => a.on - b.on);
+  scoreState.ons = scoreState.notes.map((n) => n.on);
+  scoreState.maxDur = Math.max(0, ...scoreState.notes.map((n) => n.end - n.on));
+  scoreState.byId = new Map();
+  for (const n of scoreState.notes) for (const id of n.ids) scoreState.byId.set(id, n);
+  if (scoreState.rendered !== state.source.score) {
+    try { await renderScore(); }
+    catch (e) { $("scoreView").innerHTML = ""; $("scoreView").appendChild(el("div", "score-message", "Could not draw the score: " + e.message)); return; }
+  }
+  colorScore();
+}
+
+async function renderScore() {
+  const view = $("scoreView");
+  const tk = await ScoreConv.toolkit();
+  const scale = 40, width = Math.max(300, view.clientWidth - 24);
+  tk.setOptions({ scale, pageWidth: Math.round(width * 100 / scale), adjustPageHeight: true, breaks: "auto",
+                  header: "none", footer: "none", pageMarginTop: 40, pageMarginBottom: 40,
+                  pageMarginLeft: 40, pageMarginRight: 40 });
+  tk.redoLayout();
+  let svg = "";
+  for (let i = 1; i <= tk.getPageCount(); i++) svg += tk.renderToSVG(i);
+  view.innerHTML = svg;                       // SVG made by Verovio from the score
+  scoreState.rendered = state.source.score;
+  scoreState.elements = new Map();
+  for (const g of view.querySelectorAll("g.note")) scoreState.elements.set(g.id, g);
+  scoreState.marked = { playing: new Set(), hovered: new Set() };
+}
+
+// Colour each notehead by the weight of its onset in the series of its staff.
+function colorScore() {
+  const mode = $("scoreColor").value;
+  const seriesOf = (staff) => state.series.find((s) => s.source && Array.isArray(s.source.staves) && s.source.staves.includes(staff));
+  for (const n of scoreState.notes) {
+    let color = "";
+    if (mode !== "none") {
+      const s = seriesOf(n.staff);
+      const w = s ? (mode === "metric" ? s.m : s.sp) : null;
+      const i = w ? valueAt(w, n.on) : -1;
+      color = i >= 0 ? rampColor(w.norm[i]) : NOT_ANALYSED;
+    }
+    for (const id of n.ids) {
+      const g = scoreState.elements.get(id);
+      if (!g) continue;
+      for (const head of g.querySelectorAll(".notehead")) head.style.fill = color;
+    }
+  }
+  const legend = $("scoreLegend");
+  legend.textContent = "";
+  if (mode !== "none") {
+    const ramp = el("span", "ramp");
+    ramp.style.background = "linear-gradient(to right, " + SCORE_RAMP.join(", ") + ")";
+    const grey = el("span", "ramp");
+    grey.style.width = "10px";
+    grey.style.background = NOT_ANALYSED;
+    legend.append("0", ramp, "1 (" + (mode === "metric" ? "metric" : "spectral") + " weight, normalized)", grey, "not analysed");
+  }
+}
+$("scoreColor").addEventListener("change", colorScore);
+
+// Mark the notes at an onset ("hovered": starting there; "playing": sounding
+// there) and return the first marked element.
+function scoreMark(cls, onset) {
+  const want = new Set();
+  if (onset != null && scoreState.notes.length && !$("scoreCard").classList.contains("hidden")) {
+    const ns = scoreState.notes;
+    for (let i = lowerBound(scoreState.ons, onset + 1e-9) - 1; i >= 0 && ns[i].on >= onset - scoreState.maxDur - 1e-9; i--) {
+      const n = ns[i];
+      if (cls === "hovered" ? n.on === onset : n.on <= onset + 1e-9 && n.end > onset) for (const id of n.ids) want.add(id);
+    }
+  }
+  const old = scoreState.marked[cls];
+  for (const id of old) if (!want.has(id)) { const g = scoreState.elements.get(id); if (g) g.classList.remove(cls); }
+  let first = null;
+  for (const id of want) {
+    const g = scoreState.elements.get(id);
+    if (!g) continue;
+    if (!old.has(id)) g.classList.add(cls);
+    if (!first) first = g;
+  }
+  scoreState.marked[cls] = want;
+  return first;
+}
+
+// Scroll the score box (not the page) so that the element is visible.
+function scrollScoreTo(g) {
+  const v = $("scoreView"), r = g.getBoundingClientRect(), vr = v.getBoundingClientRect();
+  if (r.top < vr.top + 10 || r.bottom > vr.bottom - 10) v.scrollTop += r.top - vr.top - v.clientHeight / 3;
+  if (r.left < vr.left || r.right > vr.right) v.scrollLeft += r.left - vr.left - v.clientWidth / 3;
+}
+
+$("scoreView").addEventListener("click", (e) => {
+  const g = e.target.closest && e.target.closest("g.note");
+  const n = g && scoreState.byId.get(g.id);
+  if (!n) return;
+  const p = state.panels.find((q) => q.s.source && Array.isArray(q.s.source.staves) && q.s.source.staves.includes(n.staff))
+         || player.panel || state.panels[0];
+  if (!p) return;
+  setPosition(p, n.on);
+  followCursor(p);
+  requestDraw(p);
+});
+
+let scoreResizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(scoreResizeTimer);
+  scoreResizeTimer = setTimeout(() => {
+    if ($("scoreCard").classList.contains("hidden")) return;
+    scoreState.rendered = null;
+    updateScoreView();
+  }, 300);
+});
 
 // ---------------------------------------------------------------------------
 // Meter: a list of sections, each with one time signature.
@@ -579,6 +920,33 @@ function buildSections(timeSigs, upq) {
     secs[i].firstBar = prev.firstBar + Math.ceil((secs[i].anchor - prev.anchor) / prev.bar - 1e-9);
   }
   return secs;
+}
+
+// Scores: one section per measure, with the bar numbers and lengths of the
+// score (pickups and incomplete bars stay exactly as written).
+function buildMeasureSections(measures, timeSigs, upq) {
+  const ms = measures.filter((m) => isFinite(m.onset)).sort((a, b) => a.onset - b.onset);
+  let prevMeter = null;
+  return ms.map((m, i) => {
+    let ts = timeSigs[0];
+    for (const t of timeSigs) if (t.onset <= m.onset + 1e-9) ts = t;
+    const beat = (upq * 4) / ts.denominator;
+    const full = beat * ts.numerator;
+    const meterKey = ts.numerator + "/" + ts.denominator;
+    const sec = {
+      anchor: m.onset,
+      start: i === 0 ? -Infinity : m.onset,
+      end: i + 1 < ms.length ? ms[i + 1].onset : Infinity,
+      num: ts.numerator, den: ts.denominator, beat,
+      bar: i + 1 < ms.length ? ms[i + 1].onset - m.onset : full,
+      firstBar: Number.isFinite(+m.number) ? +m.number : i + 1,
+      assumed: !!ts.assumed,
+      showMeter: meterKey !== prevMeter,
+      perMeasure: true,
+    };
+    prevMeter = meterKey;
+    return sec;
+  });
 }
 
 function useFileMeter(s) { return state.settings.meterSource === "file" && !!s.timing; }
@@ -792,7 +1160,7 @@ function buildPanels() {
     scroller.__panel = p;
     scroller.addEventListener("scroll", () => requestDraw(p), { passive: true });
     scroller.addEventListener("mousemove", (e) => onHover(p, e));
-    scroller.addEventListener("mouseleave", () => { p.hover = null; hideTooltip(); requestDraw(p); });
+    scroller.addEventListener("mouseleave", () => { p.hover = null; hideTooltip(); requestDraw(p); scoreMark("hovered", null); });
     png.addEventListener("click", () => exportPng(p));
     play.addEventListener("click", () => togglePlayback(p));
     scroller.addEventListener("click", (e) => onChartClick(p, e));
@@ -808,7 +1176,8 @@ function buildPanels() {
 // Source and timing information in the panel header.
 function updateHead(p) {
   const s = p.s, src = s.source, t = s.timing;
-  const names = src && Array.isArray(src.trackNames) ? src.trackNames.filter(Boolean) : [];
+  const partNames = src && (src.trackNames || src.staffNames);
+  const names = Array.isArray(partNames) ? partNames.filter(Boolean) : [];
   p.info.textContent = names.length ? names.join(", ") : "";
   const parts = [s.m.on.length + " onsets", "grid " + fmtNum(s.sp.on[0]) + "–" + fmtNum(s.sp.on[s.sp.on.length - 1]) +
                  " (" + s.sp.on.length + " points)"];
@@ -927,7 +1296,7 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
     ctx.fillStyle = C.shade;
     const from = Math.max(visFrom, s.first), to = Math.min(visTo, s.last + PAD / ppu);
     for (const sec of secs) {
-      if (sec.bar * ppu < 12) continue;                    // too narrow: lines only
+      if ((sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu < 12) continue;   // too narrow: lines only
       const lo = Math.max(from, sec.start), hi = Math.min(to, sec.end);
       if (hi <= lo) continue;
       const k0 = Math.floor((lo - sec.anchor) / sec.bar + 1e-9);
@@ -957,7 +1326,7 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
       // time signature at the start of the section (or at the start of the
       // series if the section starts earlier)
       const at = Math.max(sec.anchor, s.first);
-      if (at < sec.end && at >= visFrom - 1 && at <= Math.min(visTo, s.last))
+      if (sec.showMeter !== false && at < sec.end && at >= visFrom - 1 && at <= Math.min(visTo, s.last))
         meterLabels.push([toX(at), sec.num + "/" + sec.den]);
       if (hi < lo) continue;
       if (sec.beat * ppu >= 6) {
@@ -971,18 +1340,20 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
           vline(x, L.chart2Top, L.chart2Top + L.chart2H);
         }
       }
-      if (sec.bar * ppu >= 3) {
+      if ((sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu >= 3) {
         ctx.fillStyle = C.bar;
         const k0 = Math.ceil((lo - sec.anchor) / sec.bar - 1e-9);
         const k1 = Math.floor((hi - sec.anchor) / sec.bar + 1e-9);
         // label every n-th bar so that labels are at least ~40 px apart
         const steps = [1, 2, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000, 2000, 5000];
-        const every = steps.find((n) => n * sec.bar * ppu >= 40) || 10000;
+        // (for scores: bar length of the meter, not of this possibly short bar)
+        const every = steps.find((n) => n * (sec.perMeasure ? sec.beat * sec.num : sec.bar) * ppu >= 40) || 10000;
         for (let k = k0; k <= k1; k++) {
           const x = toX(sec.anchor + k * sec.bar);
           vline(x, L.chart1Top, L.notesTop + L.notesH);
           const barNo = sec.firstBar + k;
-          if (k === 0 || ((barNo - 1) % every + every) % every === 0) barLabels.push([x, String(barNo)]);
+          const sectionStart = k === 0 && (!sec.perMeasure || sec.showMeter);
+          if (sectionStart || ((barNo - 1) % every + every) % every === 0) barLabels.push([x, String(barNo)]);
         }
       } else if (sec.anchor >= lo && sec.anchor <= hi && secs.length > 1) {
         ctx.fillStyle = C.bar;
@@ -1192,6 +1563,7 @@ function onHover(p, e) {
   const onset = snapOnset(s, x, 8 / ppu);
   p.hover = onset;
   requestDraw(p);
+  scoreMark("hovered", onset);
 
   const mi = valueAt(s.m, onset), si = valueAt(s.sp, onset);
   const tt = $("tooltip");
@@ -1326,6 +1698,7 @@ function audioContext() {
     player.master.gain.value = 0.9;
     player.master.connect(comp);
     comp.connect(ctx.destination);
+    player.output = comp;                           // last node before the speakers
     const buf = ctx.createBuffer(1, ctx.sampleRate / 4, ctx.sampleRate);   // white noise for drums
     const d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -1520,11 +1893,30 @@ function stopPlayback() {
   updatePlayButtons();
   updateStatus(p);
   requestDraw(p);
+  scoreMark("playing", null);
 }
 
 function togglePlayback(p) {
-  if (player.playing && player.panel === p) stopPlayback();
-  else startPlayback(p);
+  if (player.playing && player.panel === p) { stopPlayback(); return; }
+  try {
+    startPlayback(p);
+  } catch (e) {
+    showError("Playback failed: " + e.message);
+    return;
+  }
+  checkAudio();
+}
+
+// Tell the user when the browser does not start the audio.
+function checkAudio() {
+  setTimeout(() => {
+    const ctx = player.ctx;
+    if (!player.playing || !ctx) return;
+    if (ctx.state !== "running")
+      showError("The browser has not started the sound (audio state: " + ctx.state + "). Click Play once more; " +
+                "check that this tab is not muted and that sound is allowed for local files.");
+    else showError("");
+  }, 600);
 }
 
 // Restart from the current position (after a change of speed, tempo or meter).
@@ -1548,6 +1940,8 @@ function playbackFrame() {
   p.playOnset = clamp(secToOnset(s, sec), s.first, s.last);
   followCursor(p);
   if (p.visible) drawPanel(p);
+  const playing = scoreMark("playing", p.playOnset);
+  if (playing && $("scoreFollow").checked) scrollScoreTo(playing);
   updateStatus(p);
   requestAnimationFrame(playbackFrame);
 }
@@ -1582,7 +1976,12 @@ function onChartClick(p, e) {
   const mx = e.clientX - rect.left, my = e.clientY - rect.top;
   if (mx < GUTTER || my > L.height) return;
   const ppu = ppuOf(p.s);
-  const onset = clamp(snapOnset(p.s, (mx - GUTTER - PAD + p.scroller.scrollLeft) / ppu + p.s.first, 8 / ppu), p.s.first, p.s.last);
+  setPosition(p, snapOnset(p.s, (mx - GUTTER - PAD + p.scroller.scrollLeft) / ppu + p.s.first, 8 / ppu));
+}
+
+// Set the playback position of a panel (and jump there when it is playing).
+function setPosition(p, onset) {
+  onset = clamp(onset, p.s.first, p.s.last);
   if (player.playing && player.panel === p) { startPlayback(p, onset); return; }
   if (player.playing) stopPlayback();
   for (const q of state.panels) if (q !== p && q.playOnset != null) { q.playOnset = null; updateStatus(q); requestDraw(q); }
@@ -1617,8 +2016,10 @@ $("bpm").addEventListener("input", (e) => {
   }
 });
 
-// Test hook: a page may define window.IMA_TEST_DATA before this script runs.
+// Test hooks: a page may define window.IMA_TEST_DATA (JSON) or
+// window.IMA_TEST_MIDI (base64) before this script runs.
 if (window.IMA_TEST_DATA) loadText(JSON.stringify(window.IMA_TEST_DATA), "test data");
+if (window.IMA_TEST_MIDI) loadMidi(Uint8Array.from(atob(window.IMA_TEST_MIDI), (c) => c.charCodeAt(0)).buffer, window.IMA_TEST_MIDI_NAME || "test.mid");
 </script>
 </body>
 </html>

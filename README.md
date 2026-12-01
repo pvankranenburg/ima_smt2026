@@ -3,7 +3,11 @@
 A C++ library and command-line tool for **Inner Metric Analysis** (IMA) [1, 2] of a
 series of note onsets. It computes **metric weights** and **spectral weights**.
 
-The complete pipeline, from a MIDI file to a diagram:
+The quickest way: open `viewer/ima_viewer.html` in a web browser and drop a MIDI file
+or a score (MusicXML, MEI, Humdrum `**kern`, ABC) on it. The analysis runs in the
+browser.
+
+On the command line, the complete pipeline from a MIDI file to a diagram is:
 
 ```sh
 make                                   # build onsets2ima (once)
@@ -52,6 +56,8 @@ Then, in this directory:
 ```sh
 make          # builds libIMACPP.a and onsets2ima
 make test     # checks onsets2ima and midi2ima.py against the files in examples/
+make test-viewer  # checks the JavaScript port in viewer/js against onsets2ima and
+              # midi2ima.py (needs Node.js)
 make example  # builds the library example (example.cpp)
 make clean    # removes all build products
 ```
@@ -201,8 +207,29 @@ fields per series:
 ### Viewing the weights in a browser
 
 Open `viewer/ima_viewer.html` in a web browser. You can double-click it; no web server
-or internet connection is needed. Load a JSON file from `onsets2ima` with the file
-picker, by dropping it on the page, or by pasting its contents.
+or internet connection is needed (keep the files in `viewer/js` and `viewer/lib` next
+to it). Load a file with the file picker or by dropping it on the page:
+
+- **MIDI** (`.mid`) and **scores** (`.musicxml`, `.xml`, `.mxl`, `.mei`, `.krn`, `.abc`)
+  are analysed in the browser. The *Analysis settings* offer the same choices as
+  `midi2ima.py` (l, p, tracks or staves, merged or one series per track/staff, drums,
+  quantization) and *Download JSON* saves the result in the same format.
+- **JSON** files from `onsets2ima` or `midi2ima.py` (or pasted JSON text).
+
+The browser uses a JavaScript port of the analysis (`viewer/js/ima.js`) and of
+`midi2ima.py` (`viewer/js/midi.js`); `make test-viewer` checks that they give exactly
+the same results as the C++ and Python programs. Scores are read with
+[Verovio](https://www.verovio.org) (`viewer/lib`, LGPL-3.0, see `viewer/lib/README.md`):
+
+- the score is analysed as written: repeats are not expanded, tied notes count as one
+  onset (lasting until the end of the tie), grace notes are left out;
+- bar lines, bar numbers (including an upbeat as bar 0) and time signatures come from
+  the score;
+- Verovio's ABC import is limited (for example, chord durations can be wrong).
+
+For scores, the page also shows the **score**, with every notehead coloured by its
+metric or spectral weight. During playback the sounding notes are highlighted, and a
+click on a note sets the playback position.
 
 For each series, the metric weights and the spectral weights are drawn as two bar
 charts on the same, horizontally scrollable time axis, with bar lines and beat lines.
@@ -278,7 +305,12 @@ See `example.cpp`, and link with `-L. -lIMACPP`.
 | `MetroMath.h` | small number-theory helpers |
 | `onsets2ima.cpp` | the command-line tool |
 | `midi2ima.py` | MIDI file → onsets → `onsets2ima` → JSON with timing and pitches |
-| `viewer/ima_viewer.html` | the viewer (stand-alone web page) |
+| `viewer/ima_viewer.html` | the viewer (stand-alone web page; uses `viewer/js` and `viewer/lib`) |
+| `viewer/js/ima.js`, `viewer/js/midi.js` | JavaScript port of the analysis and of `midi2ima.py` |
+| `viewer/js/score.js` | score files → analysis, using Verovio |
+| `viewer/lib/` | Verovio (third party, LGPL-3.0) |
+| `tests/` | parity test for the JavaScript port, and test files |
+| `tools/vendor_verovio.py` | makes `viewer/lib/verovio-hum.js` from the Verovio npm package |
 | `example.cpp` | minimal library example |
 
 ## License
