@@ -2,20 +2,36 @@
 
 A C++ library and command-line tool for **Inner Metric Analysis** (IMA) [1, 2] of a
 series of note onsets. It computes **metric weights** and **spectral weights**.
+Originally coded in Java by Chris Dyer, ported to C++ by Peter van Kranenburg.
 
-The quickest way: open `ima_viewer/ima_viewer.html` in a web browser and drop a MIDI file
-or a score (MusicXML, MEI, Humdrum `**kern`, ABC) on it. The analysis runs in the
-browser.
+## Getting started
 
-On the command line, the complete pipeline from a MIDI file to a diagram is:
+**1. Just try it (nothing to install).** Open the viewer online at
+**<https://pvankranenburg.github.io/ima_smt2026/ima_viewer/ima_viewer.html>** and drop
+a MIDI file or a score (MusicXML, MEI, Humdrum `**kern`, ABC) on it. The analysis runs
+in your browser; your files are not uploaded anywhere.
+
+**2. Get your own copy.** Either clone the repository
+
+```sh
+git clone https://github.com/pvankranenburg/ima_smt2026.git
+cd ima_smt2026
+```
+
+or download it as a ZIP file (green *Code* button on
+<https://github.com/pvankranenburg/ima_smt2026> → *Download ZIP*) and unpack it.
+The viewer in the copy works offline: double-click `ima_viewer/ima_viewer.html`
+(keep the folders `ima_viewer/js` and `ima_viewer/lib` next to it).
+
+**3. Build and use the command-line tools.** Install a C++ compiler, `make` and
+Python 3 (see [Building](#building) for your operating system), then:
 
 ```sh
 make                                   # build onsets2ima (once)
+make test                              # check that everything works
 python3 midi2ima.py song.mid           # writes song.json
-# then open ima_viewer/ima_viewer.html in a browser and load song.json
+# open ima_viewer/ima_viewer.html in a browser and load song.json
 ```
-
-Originally coded in Java by Chris Dyer, ported to C++ by Peter van Kranenburg.
 
 ## Inner Metric Analysis in brief
 
@@ -317,7 +333,8 @@ See `example.cpp`, and link with `-L. -lIMACPP`.
 
 ## License
 
-GNU General Public License v3 or later. See the headers of the source files.
+GNU General Public License v3 or later; the full text is in [COPYING](COPYING).
+Verovio, in `ima_viewer/lib`, is licensed under the LGPL-3.0 (see `ima_viewer/lib/README.md`).
 
 ## References
 
