@@ -308,7 +308,8 @@ tr:not(.has-note) td { color: var(--text-muted); }
     <div class="control">
       <span>Playback speed: <span id="speedLabel">100%</span></span>
       <div class="row">
-        <input type="range" id="speed" min="50" max="150" step="5" value="100" aria-label="Playback speed">
+        <input type="range" id="speed" min="25" max="400" step="5" value="100" aria-label="Playback speed">
+        <button type="button" id="speedReset" title="Normal speed">100%</button>
       </div>
     </div>
     <div class="control">
@@ -399,7 +400,8 @@ tr:not(.has-note) td { color: var(--text-muted); }
         <li><b>Play</b> (or the space bar) plays the series with a simple built-in synthesizer; a cursor follows the
           music and the view scrolls along. Files without note data are played as clicks on the onsets.</li>
         <li><b>Click</b> in a diagram to set the playback position (or to jump there while playing).</li>
-        <li><b>Playback speed</b>: 50&ndash;150%. <b>Metronome</b>: clicks on the beats of the meter, with an accent on
+        <li><b>Playback speed</b>: 25&ndash;400% (<i>100%</i> resets it). Scores without a tempo indication are
+          played at 120 quarter notes per minute, which can sound slow in, e.g., 2/2. <b>Metronome</b>: clicks on the beats of the meter, with an accent on
           beat 1. <b>Tempo</b>: for files without tempo information.</li>
         <li>If you hear nothing, check that the tab is not muted; if the browser does not start the sound, a message
           appears at the top. Reloading the page or opening it in a new window can help.</li>
@@ -2146,6 +2148,10 @@ $("speed").addEventListener("input", (e) => {
   state.settings.speed = +e.target.value / 100;
   $("speedLabel").textContent = e.target.value + "%";
   restartPlayback();
+});
+$("speedReset").addEventListener("click", () => {
+  $("speed").value = 100;
+  $("speed").dispatchEvent(new Event("input"));
 });
 $("metronome").addEventListener("change", (e) => { state.settings.metronome = e.target.checked; });
 $("bpm").addEventListener("input", (e) => {
