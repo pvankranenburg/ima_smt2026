@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Make viewer/lib/verovio-hum.js from the Verovio npm package.
+Make ima_viewer/lib/verovio-hum.js from the Verovio npm package.
 
 The viewer must work when opened directly from disk (file://). Browsers do not
 load JavaScript modules (.mjs) from file://, so the Verovio module (the build
@@ -28,7 +28,7 @@ import urllib.request
 VERSION = "6.4.1"
 URL = "https://registry.npmjs.org/verovio/-/verovio-%s.tgz" % VERSION
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "viewer", "lib", "verovio-hum.js")
+OUT = os.path.join(HERE, "..", "ima_viewer", "lib", "verovio-hum.js")
 
 
 def replace_once(data, old, new, what):

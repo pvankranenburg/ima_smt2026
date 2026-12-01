@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /*
- * Checks that the JavaScript port in viewer/js gives exactly the same results
+ * Checks that the JavaScript port in ima_viewer/js gives exactly the same results
  * as the reference implementations:
- *   - viewer/js/ima.js  against onsets2ima (C++)
- *   - viewer/js/midi.js against midi2ima.py
+ *   - ima_viewer/js/ima.js  against onsets2ima (C++)
+ *   - ima_viewer/js/midi.js against midi2ima.py
  * Run with:  make test-viewer   (needs Node.js and Python 3)
  */
 "use strict";
@@ -13,8 +13,8 @@ const path = require("path");
 const assert = require("assert");
 
 const ROOT = path.join(__dirname, "..");
-const IMA = require(path.join(ROOT, "viewer/js/ima.js"));
-const MidiConv = require(path.join(ROOT, "viewer/js/midi.js"));
+const IMA = require(path.join(ROOT, "ima_viewer/js/ima.js"));
+const MidiConv = require(path.join(ROOT, "ima_viewer/js/midi.js"));
 let failures = 0;
 
 function check(label, a, b) {

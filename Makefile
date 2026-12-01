@@ -3,7 +3,7 @@
 #   make          build the library and the onsets2ima tool
 #   make example  build the example program (example.cpp)
 #   make test     build and check onsets2ima and midi2ima.py against the reference output
-#   make test-viewer  check the JavaScript port in viewer/js against onsets2ima
+#   make test-viewer  check the JavaScript port in ima_viewer/js against onsets2ima
 #                 and midi2ima.py (needs Node.js)
 #   make clean    remove all build products
 #

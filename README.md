@@ -3,7 +3,7 @@
 A C++ library and command-line tool for **Inner Metric Analysis** (IMA) [1, 2] of a
 series of note onsets. It computes **metric weights** and **spectral weights**.
 
-The quickest way: open `viewer/ima_viewer.html` in a web browser and drop a MIDI file
+The quickest way: open `ima_viewer/ima_viewer.html` in a web browser and drop a MIDI file
 or a score (MusicXML, MEI, Humdrum `**kern`, ABC) on it. The analysis runs in the
 browser.
 
@@ -12,7 +12,7 @@ On the command line, the complete pipeline from a MIDI file to a diagram is:
 ```sh
 make                                   # build onsets2ima (once)
 python3 midi2ima.py song.mid           # writes song.json
-# then open viewer/ima_viewer.html in a browser and load song.json
+# then open ima_viewer/ima_viewer.html in a browser and load song.json
 ```
 
 Originally coded in Java by Chris Dyer, ported to C++ by Peter van Kranenburg.
@@ -56,7 +56,7 @@ Then, in this directory:
 ```sh
 make          # builds libIMACPP.a and onsets2ima
 make test     # checks onsets2ima and midi2ima.py against the files in examples/
-make test-viewer  # checks the JavaScript port in viewer/js against onsets2ima and
+make test-viewer  # checks the JavaScript port in ima_viewer/js against onsets2ima and
               # midi2ima.py (needs Node.js)
 make example  # builds the library example (example.cpp)
 make clean    # removes all build products
@@ -206,8 +206,8 @@ fields per series:
 
 ### Viewing the weights in a browser
 
-Open `viewer/ima_viewer.html` in a web browser. You can double-click it; no web server
-or internet connection is needed (keep the files in `viewer/js` and `viewer/lib` next
+Open `ima_viewer/ima_viewer.html` in a web browser. You can double-click it; no web server
+or internet connection is needed (keep the files in `ima_viewer/js` and `ima_viewer/lib` next
 to it). Load a file with the file picker or by dropping it on the page:
 
 - **MIDI** (`.mid`) and **scores** (`.musicxml`, `.xml`, `.mxl`, `.mei`, `.krn`, `.abc`)
@@ -216,10 +216,10 @@ to it). Load a file with the file picker or by dropping it on the page:
   quantization) and *Download JSON* saves the result in the same format.
 - **JSON** files from `onsets2ima` or `midi2ima.py` (or pasted JSON text).
 
-The browser uses a JavaScript port of the analysis (`viewer/js/ima.js`) and of
-`midi2ima.py` (`viewer/js/midi.js`); `make test-viewer` checks that they give exactly
+The browser uses a JavaScript port of the analysis (`ima_viewer/js/ima.js`) and of
+`midi2ima.py` (`ima_viewer/js/midi.js`); `make test-viewer` checks that they give exactly
 the same results as the C++ and Python programs. Scores are read with
-[Verovio](https://www.verovio.org) (`viewer/lib`, LGPL-3.0, see `viewer/lib/README.md`):
+[Verovio](https://www.verovio.org) (`ima_viewer/lib`, LGPL-3.0, see `ima_viewer/lib/README.md`):
 
 - the score is analysed as written: repeats are not expanded, tied notes count as one
   onset (lasting until the end of the tie), grace notes are left out;
@@ -306,13 +306,13 @@ See `example.cpp`, and link with `-L. -lIMACPP`.
 | `MetroMath.h` | small number-theory helpers |
 | `onsets2ima.cpp` | the command-line tool |
 | `midi2ima.py` | MIDI file → onsets → `onsets2ima` → JSON with timing and pitches |
-| `viewer/ima_viewer.html` | the viewer (stand-alone web page; uses `viewer/js` and `viewer/lib`) |
-| `viewer/js/ima.js`, `viewer/js/midi.js` | JavaScript port of the analysis and of `midi2ima.py` |
-| `viewer/js/score.js` | score files → analysis, using Verovio |
-| `viewer/js/pdf.js` | minimal canvas → vector PDF writer (for *Save PDF*) |
-| `viewer/lib/` | Verovio (third party, LGPL-3.0) |
+| `ima_viewer/ima_viewer.html` | the viewer (stand-alone web page; uses `ima_viewer/js` and `ima_viewer/lib`) |
+| `ima_viewer/js/ima.js`, `ima_viewer/js/midi.js` | JavaScript port of the analysis and of `midi2ima.py` |
+| `ima_viewer/js/score.js` | score files → analysis, using Verovio |
+| `ima_viewer/js/pdf.js` | minimal canvas → vector PDF writer (for *Save PDF*) |
+| `ima_viewer/lib/` | Verovio (third party, LGPL-3.0) |
 | `tests/` | parity test for the JavaScript port, and test files |
-| `tools/vendor_verovio.py` | makes `viewer/lib/verovio-hum.js` from the Verovio npm package |
+| `tools/vendor_verovio.py` | makes `ima_viewer/lib/verovio-hum.js` from the Verovio npm package |
 | `example.cpp` | minimal library example |
 
 ## License

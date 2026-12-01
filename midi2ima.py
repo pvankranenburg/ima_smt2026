@@ -6,7 +6,7 @@ Extracts the note onsets from one or more Standard MIDI Files, computes metric
 weights and spectral weights with onsets2ima, and writes a JSON file that also
 contains the timing information of the MIDI file (ticks per quarter note,
 time signatures, tempo) and the pitches at each onset. Load the result in
-viewer/ima_viewer.html.
+ima_viewer/ima_viewer.html.
 
 Only the Python standard library is used (Python 3.7 or newer).
 
@@ -384,7 +384,7 @@ def track_list(text):
 def main():
     ap = argparse.ArgumentParser(
         description="Inner Metric Analysis of MIDI files: writes metric weights, spectral "
-                    "weights, timing information and pitches as JSON (for viewer/ima_viewer.html).")
+                    "weights, timing information and pitches as JSON (for ima_viewer/ima_viewer.html).")
     ap.add_argument("midi", nargs="+", help="MIDI file(s); all series are written to one JSON file")
     ap.add_argument("-o", "--output", help="output JSON file ('-' = stdout). "
                     "Default: name of the first MIDI file with .json")
