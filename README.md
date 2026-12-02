@@ -250,7 +250,10 @@ click on a note sets the playback position.
 For each series, the metric weights and the spectral weights are drawn as two bar
 charts on the same, horizontally scrollable time axis, with bar lines and beat lines.
 For files made with `midi2ima.py` the meter (including meter changes and an upbeat),
-the tempo and the pitches come from the file. For other files, set the time signature,
+the tempo and the pitches come from the file. A score without a tempo indication is
+played at 120 beats per minute, the beat taken from the first time signature (a note
+of the denominator, or a group of three in compound meters such as 6/8, 9/8, 12/8 and
+6/4). For other files, set the time signature,
 the number of grid units per quarter note (e.g. 4 for sixteenth-note onsets) and the
 onset of the first full bar. Hover over the charts to see the values and notes, open
 *Table* to see all numbers, or export a chart with *Save PNG* or *Save PDF* (a vector PDF

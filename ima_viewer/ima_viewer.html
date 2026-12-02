@@ -401,7 +401,9 @@ tr:not(.has-note) td { color: var(--text-muted); }
           music and the view scrolls along. Files without note data are played as clicks on the onsets.</li>
         <li><b>Click</b> in a diagram to set the playback position (or to jump there while playing).</li>
         <li><b>Playback speed</b>: 25&ndash;400% (<i>100%</i> resets it). Scores without a tempo indication are
-          played at 120 quarter notes per minute, which can sound slow in, e.g., 2/2. <b>Metronome</b>: clicks on the beats of the meter, with an accent on
+          played at 120 beats per minute, with the beat taken from the first time signature: a note of the
+          denominator (3/4: quarter note, 2/2: half note), or a group of three in compound meters
+          (6/8, 12/8: dotted quarter; 6/4: dotted half). <b>Metronome</b>: clicks on the beats of the meter, with an accent on
           beat 1. <b>Tempo</b>: for files without tempo information.</li>
         <li>If you hear nothing, check that the tab is not muted; if the browser does not start the sound, a message
           appears at the top. Reloading the page or opening it in a new window can help.</li>
@@ -608,7 +610,7 @@ function prepareTiming(t, idx) {
     unitsPerQuarter: upq,
     ticksPerQuarter: t.ticksPerQuarter, ticksPerUnit: t.ticksPerUnit,
     timeSignatures: ts, tempos,
-    meterAssumed: !!t.meterAssumed, quantizedTo: t.quantizedTo,
+    meterAssumed: !!t.meterAssumed, tempoAssumed: !!t.tempoAssumed, quantizedTo: t.quantizedTo,
     sections: Array.isArray(t.measures) && t.measures.length ? buildMeasureSections(t.measures, ts, upq) : buildSections(ts, upq),
     tempoMap: buildTempoMap(tempos, upq),
   };
@@ -1257,7 +1259,8 @@ function updateHead(p) {
     if (t.ticksPerQuarter) parts.push(t.ticksPerQuarter + " ticks per quarter, grid unit " + t.ticksPerUnit + " ticks");
     parts.push(fmtNum(t.unitsPerQuarter) + " units per quarter");
     const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-    if (t.tempos.length) parts.push(fmtNum(t.tempos[0].bpm) + " bpm" + (t.tempos.length > 1 ? " (" + plural(t.tempos.length - 1, "tempo change") + ")" : ""));
+    if (t.tempos.length) parts.push(fmtNum(t.tempos[0].bpm) + " bpm" +
+      (t.tempoAssumed ? " (no tempo in the score: 120 beats per minute assumed)" : "") + (t.tempos.length > 1 ? " (" + plural(t.tempos.length - 1, "tempo change") + ")" : ""));
     if (t.timeSignatures.length > 1) parts.push(plural(t.timeSignatures.length - 1, "meter change"));
   }
   parts.push("max raw metric weight " + fmtNum(s.m.maxRaw) + ", spectral weight " + fmtNum(s.sp.maxRaw));

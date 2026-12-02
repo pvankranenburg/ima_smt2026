@@ -91,7 +91,10 @@
     if (!ok) throw new Error("Verovio could not read this file");
 
     const timemap = tk.renderToTimemap({ includeMeasures: true, includeRests: false });
-    const doc = new DOMParser().parseFromString(tk.getMEI(), "application/xml");
+    const meiText = tk.getMEI();
+    const doc = new DOMParser().parseFromString(meiText, "application/xml");
+    // Does the score give a tempo? (Otherwise Verovio uses 120 quarter notes per minute.)
+    const hasTempo = /\s(midi\.bpm|midi\.mspb|mm)="/.test(meiText);
     const xmlId = (el) => el.getAttribute("xml:id");
 
     // Ties, grace notes, staves of the notes
@@ -159,7 +162,16 @@
 
     const bars = measures.filter((m) => measureQ.has(m.id)).map((m) => ({ q: measureQ.get(m.id), n: m.n, meter: m.meter }));
     for (const n of notes) if (!staves.has(n.staff)) staves.set(n.staff, { number: n.staff, name: null, drums: false });
-    return { fileName, format, notes, staves: Array.from(staves.values()).sort((a, b) => a.number - b.number), bars, tempos };
+    return { fileName, format, notes, staves: Array.from(staves.values()).sort((a, b) => a.number - b.number), bars, tempos, hasTempo };
+  }
+
+  // The beat of a time signature, in quarter notes: one note of the denominator, or
+  // a group of three of them in compound meters (numerator 6, 9, 12, ...):
+  // 3/4 -> quarter, 2/2 -> half, 6/8 -> dotted quarter, 6/4 -> dotted half, 3/8 -> eighth.
+  const DEFAULT_BEATS_PER_MINUTE = 120;
+  function beatInQuarters(ts) {
+    const compound = ts.numerator > 3 && ts.numerator % 3 === 0;
+    return (4 / ts.denominator) * (compound ? 3 : 1);
   }
 
   function trackInfo(score) {
@@ -222,7 +234,13 @@
     if (!timeSignatures.length) timeSignatures.push({ onset: 0, numerator: 4, denominator: 4, assumed: true });
     const timing = { unitsPerQuarter: upq, timeSignatures, measures };
     if (timeSignatures.every((t) => t.assumed)) timing.meterAssumed = true;
-    if (score.tempos.length) timing.tempos = score.tempos.map((t) => ({ onset: unit(t.q), bpm: round3(t.bpm) }));
+    if (score.hasTempo && score.tempos.length) timing.tempos = score.tempos.map((t) => ({ onset: unit(t.q), bpm: round3(t.bpm) }));
+    else {
+      // No tempo in the score: 120 beats per minute, the beat taken from the first time signature.
+      const ts = timeSignatures[0];
+      timing.tempos = [{ onset: 0, bpm: round3(DEFAULT_BEATS_PER_MINUTE * beatInQuarters(ts)) }];
+      timing.tempoAssumed = true;
+    }
 
     const drumNotes = o.playDrums && !o.includeDrums ? score.notes.filter((n) => isDrum.get(n.staff)) : [];
     if (o.playDrums && !o.includeDrums && !drumNotes.length) warnings.push("no percussion staff found to play");
