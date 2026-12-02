@@ -1068,7 +1068,7 @@ function readSettings() {
   const num = parseInt($("num").value, 10);
   const upq = parseFloat($("upq").value);
   const db = parseFloat($("downbeat").value);
-  keepCentres(() => {
+  keepLeft(() => {
     st.num = num > 0 ? num : 0;
     st.den = parseInt($("den").value, 10);
     st.upq = upq > 0 ? upq : 0;
@@ -1081,7 +1081,7 @@ function readSettings() {
 function setMeterSource(src, redraw = true) {
   const st = state.settings;
   const apply = () => { st.meterSource = src; };
-  if (redraw) keepCentres(apply); else apply();
+  if (redraw) keepLeft(apply); else apply();
   $("fileMeterBtn").setAttribute("aria-pressed", String(src === "file"));
   $("manualMeterBtn").setAttribute("aria-pressed", String(src === "manual"));
   // The manual inputs are only used when the meter is not taken from the file.
@@ -1117,21 +1117,20 @@ function fitPxq() { return clamp(availableWidth() / longestQuarters(), MIN_PXQ, 
 function initialPxq() { return clamp(fitPxq(), 10, 80); }
 
 // Run fn (which changes the horizontal scale) while keeping the onset at the
-// centre of each chart in place.
-function keepCentres(fn) {
-  const centres = state.panels.map((p) =>
-    (p.scroller.scrollLeft + p.scroller.clientWidth / 2 - GUTTER - PAD) / ppuOf(p.s));
+// left edge of each chart in place (so the start of the piece stays in view).
+function keepLeft(fn) {
+  const lefts = state.panels.map((p) => p.scroller.scrollLeft / ppuOf(p.s));
   fn();
   state.panels.forEach((p, i) => {
     updateSpacer(p);
-    p.scroller.scrollLeft = centres[i] * ppuOf(p.s) + GUTTER + PAD - p.scroller.clientWidth / 2;
+    p.scroller.scrollLeft = lefts[i] * ppuOf(p.s);
   });
 }
 
 function setPxq(v, keep = true) {
   v = clamp(v, MIN_PXQ, MAX_PXQ);
   const apply = () => { state.settings.pxq = v; };
-  if (keep) keepCentres(apply);
+  if (keep) keepLeft(apply);
   else { apply(); state.panels.forEach(updateSpacer); }
   $("zoom").value = pxqToSlider(v);
   $("zoomLabel").textContent = zoomText();
