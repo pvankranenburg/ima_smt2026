@@ -467,6 +467,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
 // ---------------------------------------------------------------------------
 // Layout of one series canvas (CSS pixels)
 // ---------------------------------------------------------------------------
+const MAX_BAR_WIDTH = 4;     // px: bars are drawn as thin spikes
 const GUTTER = 64;          // left area with the y-axis labels
 const PAD = 16;             // space before the first and after the last onset
 const L = {
@@ -1719,9 +1720,9 @@ function drawBars(ctx, ch, toX, visFrom, visTo, width, spacing, dpr) {
   const i0 = lowerBound(on, visFrom);
   ctx.fillStyle = ch.color;
   if (spacing >= 3) {
-    // normally a 2 px gap; at low zoom at least ~3 px wide, keeping at least
-    // a 1 px gap
-    const bw = Math.min(24, Math.max(spacing - 2, Math.min(3, spacing - 1)));
+    // thin spikes: at most MAX_BAR_WIDTH px, normally with a 2 px gap; at low
+    // zoom at least ~3 px wide, keeping at least a 1 px gap
+    const bw = Math.min(MAX_BAR_WIDTH, Math.max(spacing - 2, Math.min(3, spacing - 1)));
     const r = bw >= 6 ? Math.min(4, bw / 2) : 0;
     ctx.beginPath();
     for (let i = i0; i < on.length && on[i] <= visTo; i++) {
