@@ -320,6 +320,14 @@ tr:not(.has-note) td { color: var(--text-muted); }
       </div>
     </div>
     <div class="control">
+      <span>Sync: picture <span id="syncLabel">0 ms</span> later</span>
+      <div class="row">
+        <input type="range" id="sync" min="0" max="500" step="10" value="0" aria-label="Delay of the cursor and the red notes, in milliseconds"
+               title="Increase this if the red notes and the cursor are ahead of the sound (e.g. with Bluetooth headphones)">
+        <button type="button" id="syncReset" title="No extra delay">0</button>
+      </div>
+    </div>
+    <div class="control">
       <span>Metronome</span>
       <label class="row"><input type="checkbox" id="metronome"> click on the beats</label>
     </div>
@@ -424,6 +432,10 @@ tr:not(.has-note) td { color: var(--text-muted); }
           denominator (3/4: quarter note, 2/2: half note), or a group of three in compound meters
           (6/8, 12/8: dotted quarter; 6/4: dotted half). <b>Metronome</b>: clicks on the beats of the meter, with an accent on
           beat 1. <b>Tempo</b>: for files without tempo information.</li>
+        <li><b>Sync</b>: if the red notes and the cursor run ahead of the sound, delay them with this slider
+          until they match (try it with the metronome on). The delay depends on your audio device &ndash; Bluetooth
+          headphones need much more (often 150&ndash;300 ms) than the built-in speakers &ndash; and is remembered
+          in this browser. If the timing (or the sound) is suddenly off, restarting the browser can also help.</li>
         <li>If you hear nothing, check that the tab is not muted; if the browser does not start the sound, a message
           appears at the top. Reloading the page or opening it in a new window can help.</li>
       </ul>
@@ -483,6 +495,7 @@ const state = {
     speed: 1,              // playback speed factor
     metronome: false,
     bpm: 100,              // tempo for series without a tempo map
+    syncDelay: 0,          // extra delay of the picture during playback (s), see Sync
   },
 };
 let colors = {};
@@ -2120,10 +2133,12 @@ function schedule() {
   player.voices = player.voices.filter((v) => v.stop > now);
 }
 
-// Playback position in seconds, corrected for the output latency.
+// Playback position in seconds of what is heard now: the audio clock minus the
+// output latency that the browser reports, minus the extra delay set with
+// Sync (browsers often report too little, e.g. for Bluetooth headphones).
 function currentSec() {
   const ctx = player.ctx;
-  const latency = ctx.outputLatency || ctx.baseLatency || 0;
+  const latency = (ctx.outputLatency || ctx.baseLatency || 0) + state.settings.syncDelay;
   return player.startSec + Math.max(0, ctx.currentTime - latency - player.startCtx) * player.speed;
 }
 
@@ -2287,6 +2302,18 @@ $("speedReset").addEventListener("click", () => {
   $("speed").value = 100;
   $("speed").dispatchEvent(new Event("input"));
 });
+// Sync delay (ms), remembered in this browser: it depends on the audio device.
+const SYNC_KEY = "imaViewer.syncDelay";
+function setSync(ms, save = true) {
+  ms = clamp(Math.round(+ms || 0), 0, 500);
+  state.settings.syncDelay = ms / 1000;
+  $("sync").value = ms;
+  $("syncLabel").textContent = ms + " ms";
+  if (save) try { localStorage.setItem(SYNC_KEY, String(ms)); } catch (e) { /* storage not available */ }
+}
+$("sync").addEventListener("input", (e) => setSync(e.target.value));
+$("syncReset").addEventListener("click", () => setSync(0));
+try { setSync(localStorage.getItem(SYNC_KEY) || 0, false); } catch (e) { setSync(0, false); }
 $("metronome").addEventListener("change", (e) => { state.settings.metronome = e.target.checked; });
 $("bpm").addEventListener("input", (e) => {
   const v = parseFloat(e.target.value);

@@ -267,7 +267,9 @@ of the whole series, in light colours, with a tight bounding box, e.g. for LaTeX
 the music in the diagrams. Click in a diagram to start from that point; the space bar
 starts and pauses. A metronome (accent on beat 1) and a speed control help to compare
 what you hear with the metric weights. Files without note data are played as clicks on
-the onsets, at a tempo you set.
+the onsets, at a tempo you set. If the cursor and the red notes run ahead of the sound
+(audio devices such as Bluetooth headphones add a delay that browsers often do not
+report), delay them with *Sync*; the setting is remembered in the browser.
 
 ### Reading the output in Python
 
