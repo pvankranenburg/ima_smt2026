@@ -1608,7 +1608,9 @@ function drawSeries(ctx, s, width, viewLeft, hover, dpr, cursor = null) {
   }
 
   // bars
-  const spacing = s.minGap * ppu;   // px between the closest two bars
+  // px between the closest two bars. All series share it (the smallest gap of
+  // any series, in quarter notes), so that their bars have the same width.
+  const spacing = Math.min(...state.series.map((x) => x.minGap / upqOf(x))) * upqOf(s) * ppu;
   for (const ch of charts) drawBars(ctx, ch, toX, visFrom, visTo, width, spacing, dpr);
 
   // note marks below the spectral weights
