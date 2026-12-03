@@ -224,7 +224,10 @@ fields per series:
 
 Open `ima_viewer/ima_viewer.html` in a web browser. You can double-click it; no web server
 or internet connection is needed (keep the files in `ima_viewer/js` and `ima_viewer/lib` next
-to it). Load a file with the file picker or by dropping it on the page:
+to it). Load a file with the file picker or by dropping it on the page, or load it from
+the web by its address (type or paste it, or drop a link on the page). Downloading only
+works from websites that allow it (CORS), such as GitHub; for other websites, download
+the file first.
 
 - **MIDI** (`.mid`) and **scores** (`.musicxml`, `.xml`, `.mxl`, `.mei`, `.krn`, `.abc`)
   are analysed in the browser. The *Analysis settings* offer the same choices as

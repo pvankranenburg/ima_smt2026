@@ -82,6 +82,8 @@ h1 { font-size: 20px; margin: 0 0 4px; font-weight: 650; }
 }
 .drop-zone.dragging { border-color: var(--focus); background: color-mix(in srgb, var(--focus) 8%, transparent); }
 .drop-zone .hint { color: var(--text-secondary); }
+.url-row { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+.url-row input { flex: 1; min-width: 0; font: inherit; padding: 4px 8px; }
 details.paste { margin-top: 10px; }
 details.paste summary { cursor: pointer; color: var(--text-secondary); }
 textarea {
@@ -204,8 +206,13 @@ tr:not(.has-note) td { color: var(--text-muted); }
       <label><button type="button" id="pickBtn">Choose file…</button></label>
       <input type="file" id="fileInput" accept=".mid,.midi,.kar,.mei,.musicxml,.xml,.mxl,.krn,.abc,.json,application/json" class="hidden">
       <span class="hint">MIDI, MusicXML (.musicxml, .xml, .mxl), MEI, Humdrum (.krn), ABC, or JSON
-        (from onsets2ima / midi2ima.py). Or drop the file on this page, or paste JSON (Ctrl/Cmd+V).</span>
+        (from onsets2ima / midi2ima.py). Or drop the file (or a link to it) on this page, or paste a
+        link or JSON (Ctrl/Cmd+V).</span>
     </div>
+    <form class="url-row" id="urlForm">
+      <input type="url" id="urlInput" placeholder="https://… link to a MIDI file or score (e.g. on GitHub)" aria-label="Address of a file">
+      <button type="submit">Load</button>
+    </form>
     <details class="paste">
       <summary>Paste JSON text</summary>
       <textarea id="pasteArea" placeholder='{"parameters": {"l": 2, "p": 2}, "series": [ ... ]}'></textarea>
@@ -358,6 +365,10 @@ tr:not(.has-note) td { color: var(--text-muted); }
 
       <h3>1. Load a file</h3>
       <p>Choose a file or drop it on the page. All processing happens in your browser; nothing is uploaded.</p>
+      <p>Or load a file from the web: type or paste its address in the box and click <i>Load</i>, paste the
+        address anywhere on the page (Ctrl/Cmd+V), or drop a link on the page. The browser can only download the
+        file if the website allows it: files on GitHub work (a link to the file's page on GitHub is turned into
+        a link to the file itself); for other websites, download the file and drop it here.</p>
       <ul>
         <li><b>MIDI</b> (<code>.mid</code>) and <b>scores</b> &ndash; MusicXML (<code>.musicxml</code>, <code>.xml</code>,
           <code>.mxl</code>), MEI (<code>.mei</code>), Humdrum (<code>.krn</code>), ABC (<code>.abc</code>) &ndash; are
@@ -694,13 +705,91 @@ function gcdOfSteps(series) {
 
 // File picker, drag and drop, paste. MIDI files are recognized by their header.
 function handleFile(f) {
-  f.arrayBuffer().then((buf) => {
-    const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
-    if (String.fromCharCode(...head) === "MThd") return loadMidi(buf, f.name);
-    if (ScoreConv.formatOf(f.name, head)) return loadScore(buf, f.name);
-    loadText(new TextDecoder().decode(buf), f.name);
-  });
+  $("urlInput").value = "";                       // a local file replaces a loaded address
+  f.arrayBuffer().then((buf) => handleBuffer(buf, f.name));
 }
+
+function handleBuffer(buf, name) {
+  const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+  if (String.fromCharCode(...head) === "MThd") return loadMidi(buf, name);
+  if (ScoreConv.formatOf(name, head)) return loadScore(buf, name);
+  const sniffed = sniffScoreFormat(buf);         // e.g. a link without a file extension
+  if (sniffed) return loadScore(buf, name + "." + sniffed);
+  loadText(new TextDecoder().decode(buf), name);
+}
+
+// Recognize a score by its first characters: Humdrum, MusicXML, MEI, ABC.
+function sniffScoreFormat(buf) {
+  const t = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(4000, buf.byteLength))).replace(/^\uFEFF/, "");
+  if (/^\s*(\*\*|!!)/.test(t)) return "krn";
+  if (/<score-(partwise|timewise)[\s>]/.test(t)) return "musicxml";
+  if (/<mei[\s>]/.test(t)) return "mei";
+  if (/^X:\s*\d/m.test(t) && /^K:/m.test(t)) return "abc";
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Files from a URL (typed, pasted or dropped). The browser downloads the file
+// directly, without credentials; this only works if the server allows it (CORS).
+// ---------------------------------------------------------------------------
+const MAX_DOWNLOAD = 50e6;                        // bytes
+function parseUrl(text) {
+  const t = String(text || "").trim();
+  if (!/^https?:\/\/\S+$/i.test(t)) return null;
+  try { return new URL(t); } catch (e) { return null; }
+}
+async function loadUrl(text) {
+  showError("");
+  let url = parseUrl(text);
+  if (!url) { showError("Not a web address (it must start with https:// or http://)."); return; }
+  // a GitHub page of a file -> the file itself
+  const gh = url.hostname === "github.com" && url.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+  if (gh) url = new URL("https://raw.githubusercontent.com/" + gh[1] + "/" + gh[2] + "/" + gh[3]);
+  const last = decodeURIComponent(url.pathname.split("/").pop() || "");
+  const name = (url.searchParams.get("file") || last || url.hostname).split("/").pop();
+  if (location.protocol === "https:" && url.protocol === "http:") {
+    showError("This page is served over https, so the browser does not allow downloads from http:// addresses. " +
+              "Use an https:// address, or download the file and drop it here.");
+    return;
+  }
+  $("fileInfo").textContent = name + " · downloading…";
+  let buf;
+  try {
+    const res = await fetch(url.href, { credentials: "omit", referrerPolicy: "no-referrer", cache: "no-cache" });
+    if (!res.ok) throw new Error("the server answered " + res.status + " " + res.statusText);
+    if (+res.headers.get("content-length") > MAX_DOWNLOAD) throw new Error("the file is larger than 50 MB");
+    const reader = res.body.getReader(), chunks = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > MAX_DOWNLOAD) { reader.cancel(); throw new Error("the file is larger than 50 MB"); }
+      chunks.push(value);
+    }
+    const all = new Uint8Array(size);
+    let pos = 0;
+    for (const c of chunks) { all.set(c, pos); pos += c.length; }
+    buf = all.buffer;
+  } catch (e) {
+    $("fileInfo").textContent = "";
+    const blocked = e instanceof TypeError;      // network error, or blocked by CORS
+    showError("Could not download " + url.href + ": " + (blocked
+      ? "the address cannot be reached, or the website does not allow other pages to download its files. " +
+        "Download the file yourself and drop it here. (Files on GitHub do work.)"
+      : e.message));
+    return;
+  }
+  const head = new TextDecoder().decode(new Uint8Array(buf, 0, Math.min(300, buf.byteLength))).trimStart().toLowerCase();
+  if (head.startsWith("<!doctype html") || head.startsWith("<html")) {
+    $("fileInfo").textContent = "";
+    showError(name + ": this link leads to a web page, not to a file. Use the link of the file itself " +
+              "(on GitHub: the Raw button).");
+    return;
+  }
+  handleBuffer(buf, name);
+}
+$("urlForm").addEventListener("submit", (e) => { e.preventDefault(); loadUrl($("urlInput").value); });
 $("pickBtn").addEventListener("click", () => $("fileInput").click());
 $("fileInput").addEventListener("change", (e) => {
   const f = e.target.files[0];
@@ -716,19 +805,20 @@ document.addEventListener("drop", (e) => {
   dragDepth = 0;
   $("dropZone").classList.remove("dragging");
   const f = e.dataTransfer.files[0];
-  if (f) handleFile(f);
-  else {
-    const t = e.dataTransfer.getData("text/plain");
-    if (t) loadText(t, "");
-  }
+  if (f) { handleFile(f); return; }
+  const uri = (e.dataTransfer.getData("text/uri-list") || "").split(/\r?\n/).find((l) => l && !l.startsWith("#"));
+  const t = e.dataTransfer.getData("text/plain");
+  if (parseUrl(uri || t)) { $("urlInput").value = (uri || t).trim(); loadUrl(uri || t); }
+  else if (t) { $("urlInput").value = ""; loadText(t, ""); }
 });
 document.addEventListener("paste", (e) => {
   const tag = (e.target.tagName || "").toLowerCase();
   if (tag === "textarea" || tag === "input") return;
   const t = e.clipboardData.getData("text/plain");
-  if (t && t.trim()) { e.preventDefault(); loadText(t, "pasted text"); }
+  if (parseUrl(t)) { e.preventDefault(); $("urlInput").value = t.trim(); loadUrl(t); }
+  else if (t && t.trim()) { e.preventDefault(); $("urlInput").value = ""; loadText(t, "pasted text"); }
 });
-$("pasteLoad").addEventListener("click", () => loadText($("pasteArea").value, "pasted text"));
+$("pasteLoad").addEventListener("click", () => { $("urlInput").value = ""; loadText($("pasteArea").value, "pasted text"); });
 
 // ---------------------------------------------------------------------------
 // Analysis in the browser (MIDI files): conversion settings -> JSON -> loadData
@@ -867,13 +957,30 @@ async function renderScore() {
                   header: "none", footer: "none", pageMarginTop: 40, pageMarginBottom: 40,
                   pageMarginLeft: 40, pageMarginRight: 40 });
   tk.redoLayout();
-  let svg = "";
-  for (let i = 1; i <= tk.getPageCount(); i++) svg += tk.renderToSVG(i);
-  view.innerHTML = svg;                       // SVG made by Verovio from the score
+  view.textContent = "";
+  for (let i = 1; i <= tk.getPageCount(); i++) view.appendChild(safeSvg(tk.renderToSVG(i)));
   scoreState.rendered = state.source.score;
   scoreState.elements = new Map();
   for (const g of view.querySelectorAll("g.note")) scoreState.elements.set(g.id, g);
   scoreState.marked = { playing: new Set(), hovered: new Set() };
+}
+
+// The SVG that Verovio made from a (possibly downloaded) score, parsed in an
+// inert document and cleaned before it is put in the page: no scripts, no
+// event handlers, no links to scripts or embedded HTML.
+function safeSvg(text) {
+  const doc = new DOMParser().parseFromString(text, "image/svg+xml");
+  const svg = doc.documentElement;
+  if (!svg || svg.localName !== "svg") throw new Error("Verovio did not produce an SVG image");
+  for (const bad of svg.querySelectorAll("script, foreignObject, iframe, object, embed")) bad.remove();
+  for (const e of [svg, ...svg.querySelectorAll("*")]) {
+    for (const a of [...e.attributes]) {
+      const n = a.name.toLowerCase(), v = a.value.replace(/\s+/g, "").toLowerCase();
+      if (n.startsWith("on") || ((n === "href" || n === "xlink:href" || n === "src") && !v.startsWith("#")))
+        e.removeAttribute(a.name);
+    }
+  }
+  return document.importNode(svg, true);
 }
 
 // Colour each notehead by the weight of its onset in the series of its staff.
