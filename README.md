@@ -243,9 +243,10 @@ the same results as the C++ and Python programs. Scores are read with
   the score;
 - Verovio's ABC import is limited (for example, chord durations can be wrong).
 
-For scores, the page also shows the **score**, with every notehead coloured by its
-metric or spectral weight. During playback the sounding notes are highlighted, and a
-click on a note sets the playback position.
+For scores, the page also shows the **score**, below the diagrams, with every notehead
+coloured by its metric or spectral weight. During playback the sounding notes are
+highlighted and the system being played is kept at the top of the (resizable) score
+pane; a click on a note sets the playback position.
 
 For each series, the metric weights and the spectral weights are drawn as two bar
 charts on the same, horizontally scrollable time axis, with bar lines and beat lines.
@@ -256,7 +257,7 @@ of the denominator, or a group of three in compound meters such as 6/8, 9/8, 12/
 6/4). For other files, set the time signature,
 the number of grid units per quarter note (e.g. 4 for sixteenth-note onsets) and the
 onset of the first full bar. Hover over the charts to see the values and notes, open
-*Table* to see all numbers, or export a chart with *Save PNG* or *Save PDF* (a vector PDF
+the *Tables* (below the score, one per series) to see all numbers, or export a chart with *Save PNG* or *Save PDF* (a vector PDF
 of the whole series, in light colours, with a tight bounding box, e.g. for LaTeX).
 
 *Play* plays the analysed notes with a simple built-in synthesizer, while a cursor follows

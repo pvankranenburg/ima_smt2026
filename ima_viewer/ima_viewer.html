@@ -134,7 +134,7 @@ button:hover { border-color: var(--text-muted); }
 .chart-wrap canvas { position: absolute; top: 0; left: 0; display: block; }
 .scroller { position: relative; overflow-x: auto; overflow-y: hidden; z-index: 1; }
 .scroller .spacer { pointer-events: none; }
-details.table-view { margin-top: 8px; }
+details.table-view + details.table-view { margin-top: 10px; }
 details.table-view summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
 .table-host { max-height: 320px; overflow: auto; margin-top: 6px; border: 1px solid var(--border); border-radius: 6px; }
 table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -174,7 +174,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
 .score-legend .ramp { width: 120px; height: 10px; border-radius: 3px; }
 .score-view {
   background: #ffffff; color: #000000; border: 1px solid var(--border); border-radius: 8px;
-  max-height: 50vh; overflow: auto; position: relative;
+  height: 320px; min-height: 100px; resize: vertical; overflow: auto; position: relative;
 }
 .score-view svg { display: block; margin: 0 auto; }
 .score-view g.note { cursor: pointer; }
@@ -325,6 +325,8 @@ tr:not(.has-note) td { color: var(--text-muted); }
     </div>
   </section>
 
+  <div id="panels"></div>
+
   <section class="card hidden" id="scoreCard" aria-label="Score">
     <div class="score-head">
       <h2>Score</h2>
@@ -337,12 +339,18 @@ tr:not(.has-note) td { color: var(--text-muted); }
       </label>
       <span class="score-legend" id="scoreLegend"></span>
       <label><input type="checkbox" id="scoreFollow" checked> follow playback</label>
-      <span class="note">Click a note to set the playback position.</span>
+      <span class="note">Click a note to set the playback position. Drag the bottom-right corner to resize.</span>
     </div>
     <div class="score-view" id="scoreView"></div>
   </section>
 
-  <div id="panels"></div>
+  <section class="card hidden" id="tableCard" aria-label="Tables">
+    <div class="score-head">
+      <h2>Tables</h2>
+      <span class="note">Click a row to set the playback position.</span>
+    </div>
+    <div id="tables"></div>
+  </section>
 
   <section class="card help">
     <details>
@@ -389,7 +397,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
           Scroll horizontally with a trackpad, the scroll bar or Shift + mouse wheel.</li>
         <li><b>Weights</b>: <i>Normalized</i> (divided by the maximum of the series) or <i>Raw</i> (sums of L<sup>p</sup>).</li>
         <li><b>Hover</b> over a chart to see the onset, its position (bar, beat), the time, the notes and both weights.</li>
-        <li><b>Table</b> (below each series) lists all values. While it is open, the row at the playback position
+        <li><b>Tables</b> (below the score, one per series, so they can be compared) list all values. While a table is open, the row at the playback position
           is highlighted and follows the playback; click a row to set the playback position there.</li>
         <li><b>Save PNG</b> saves the whole series as an image; <b>Save PDF</b> as a vector PDF with a tight bounding
           box (in light colours, e.g. for LaTeX).</li>
@@ -413,8 +421,10 @@ tr:not(.has-note) td { color: var(--text-muted); }
       <ul>
         <li>The score is drawn with every notehead coloured by its <b>metric</b> or <b>spectral weight</b>
           (light blue = low, dark blue = high; grey = not analysed). Choose the colouring with <i>Colour notes by</i>.</li>
-        <li>During playback the sounding notes are <b>red</b>, and the score scrolls along (<i>follow playback</i>).
-          Setting the playback position also marks the notes there in red.</li>
+        <li>During playback the sounding notes are <b>red</b>, and the score scrolls along (<i>follow playback</i>):
+          the system with the playback position is kept at the top of the score pane. Setting the playback
+          position also marks the notes there in red.</li>
+        <li>Drag the bottom-right corner of the score pane to make it higher or lower.</li>
         <li>Hovering over a diagram marks the notes at that onset in <b>purple</b>.</li>
         <li><b>Click a note</b> in the score to set the playback position there.</li>
       </ul>
@@ -921,10 +931,22 @@ function scoreMark(cls, onset) {
   return first;
 }
 
-// Scroll the score box (not the page) so that the element is visible.
+// Scroll the score box (not the page) to the element: its system at the top
+// of the box, also when the system is higher than the box (so the score does
+// not jump with the staff of the last note).
 function scrollScoreTo(g) {
   const v = $("scoreView"), r = g.getBoundingClientRect(), vr = v.getBoundingClientRect();
-  if (r.top < vr.top + 10 || r.bottom > vr.bottom - 10) v.scrollTop += r.top - vr.top - v.clientHeight / 3;
+  const sys = g.closest("g.system");
+  const sr = sys && sys.getBoundingClientRect();
+  if (sr) {
+    const top = Math.max(0, Math.round(v.scrollTop + sr.top - vr.top - 6));
+    const now = performance.now();       // (a smooth scroll to this target may still be running)
+    if (Math.abs(top - v.scrollTop) > 2 && !(top === scoreState.scrollTarget && now - scoreState.scrollAt < 800)) {
+      scoreState.scrollTarget = top;
+      scoreState.scrollAt = now;
+      v.scrollTo({ top, behavior: "smooth" });
+    }
+  } else if (r.top < vr.top + 10 || r.bottom > vr.bottom - 10) v.scrollTop += r.top - vr.top - v.clientHeight / 3;
   if (r.left < vr.left || r.right > vr.right) v.scrollLeft += r.left - vr.left - v.clientWidth / 3;
 }
 
@@ -1167,6 +1189,8 @@ function el(tag, cls, text) {
 function buildPanels() {
   const host = $("panels");
   host.textContent = "";
+  $("tables").textContent = "";
+  $("tableCard").classList.toggle("hidden", state.series.length === 0);
   if (visibilityObserver) visibilityObserver.disconnect();
   if (resizeObserver) resizeObserver.disconnect();
   visibilityObserver = new IntersectionObserver((entries) => {
@@ -1201,7 +1225,7 @@ function buildPanels() {
     const wrap = el("div", "chart-wrap");
     const canvas = document.createElement("canvas");
     canvas.setAttribute("role", "img");
-    canvas.setAttribute("aria-label", "Metric weights and spectral weights of " + s.label + ". Use the table below for the values.");
+    canvas.setAttribute("aria-label", "Metric weights and spectral weights of " + s.label + ". Use the tables below the score for the values.");
     const scroller = el("div", "scroller");
     const spacer = el("div", "spacer");
     spacer.style.height = L.height + "px";
@@ -1210,10 +1234,11 @@ function buildPanels() {
 
     const det = el("details", "table-view");
     const tableHost = el("div", "table-host");
-    det.append(el("summary", null, "Table"), tableHost);
+    det.append(el("summary", null, state.series.length > 1 ? s.label : "Table of " + s.label), tableHost);
 
-    sec.append(head, wrap, det);
+    sec.append(head, wrap);
     host.appendChild(sec);
+    $("tables").appendChild(det);
 
     const p = { s, sec, canvas, scroller, spacer, tableHost, info, meta, status, play, details: det,
                 visible: false, hover: null, pending: false, tableBuilt: false, playOnset: null };
