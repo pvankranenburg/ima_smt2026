@@ -232,7 +232,9 @@ the file first.
 - **MIDI** (`.mid`) and **scores** (`.musicxml`, `.xml`, `.mxl`, `.mei`, `.krn`, `.abc`)
   are analysed in the browser. The *Analysis settings* offer the same choices as
   `midi2ima.py` (l, p, tracks or staves, merged or one series per track/staff, drums,
-  quantization) and *Download JSON* saves the result in the same format.
+  quantization) and *Download JSON* saves the result in the same format. With one
+  series per track/staff the viewer also shows the merged series (last), for
+  comparison; it is included in the downloaded JSON as well.
 - **JSON** files from `onsets2ima` or `midi2ima.py` (or pasted JSON text).
 
 The browser uses a JavaScript port of the analysis (`ima_viewer/js/ima.js`) and of

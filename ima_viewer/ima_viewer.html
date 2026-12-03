@@ -234,7 +234,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
       <span>Series</span>
       <select id="convPerTrack" aria-label="Series">
         <option value="merge">all selected parts merged</option>
-        <option value="per">one series per track / staff</option>
+        <option value="per">one series per track / staff, plus all merged</option>
       </select>
     </div>
     <div class="control">
@@ -391,7 +391,8 @@ tr:not(.has-note) td { color: var(--text-muted); }
         <li><b>l</b>: minimal length of a local meter, in periods (a meter of length l has l+1 onsets).
           <b>p</b>: a maximal local meter of length L contributes L<sup>p</sup>.</li>
         <li><b>Tracks</b> (MIDI) or <b>Staves</b> (scores): which parts to analyse, either merged into one series
-          or as one series per track/staff.</li>
+          or as one series per track/staff. In the latter case the merged series is shown as well, as the last
+          diagram, for comparison; the score is coloured by the series of each staff itself.</li>
         <li><b>Drums</b> (MIDI channel 10, percussion staves): leave out, play along without analysing them,
           or analyse them.</li>
         <li><b>Quantize onsets</b> (MIDI): snap the onsets of a performed (not notated) MIDI file to a grid,
@@ -900,7 +901,14 @@ function runConversion(keepView) {
   if (!opts.tracks.length) { showError("Select at least one " + (src.kind === "score" ? "staff." : "track.")); return; }
   let result;
   try {
-    result = src.kind === "score" ? ScoreConv.convert(src.score, src.name, opts) : MidiConv.convert(src.midi, src.name, opts);
+    const convert = (o) => src.kind === "score" ? ScoreConv.convert(src.score, src.name, o) : MidiConv.convert(src.midi, src.name, o);
+    result = convert(opts);
+    // one series per track/staff: also the merged series, last, for comparison
+    if (opts.perTrack && result.series.length > 1) {
+      const merged = convert(Object.assign({}, opts, { perTrack: false })).series[0];
+      merged.source.label = src.name + " · all selected " + (src.kind === "score" ? "staves" : "tracks") + " merged";
+      result.series.push(merged);
+    }
   } catch (e) {
     showError(src.name + ": " + e.message);
     return;
@@ -942,6 +950,17 @@ function rampColor(w) {
   const a = parseInt(SCORE_RAMP[i].slice(1), 16), b = parseInt(SCORE_RAMP[i + 1].slice(1), 16);
   const mix = (sh) => Math.round(((a >> sh) & 255) * (1 - f) + ((b >> sh) & 255) * f);
   return "rgb(" + mix(16) + "," + mix(8) + "," + mix(0) + ")";
+}
+
+// The item (series or panel) whose source contains this staff, with the fewest
+// staves: the series of the staff itself rather than the merged series.
+function mostSpecific(items, sourceOf, staff) {
+  let best = null, size = Infinity;
+  for (const it of items) {
+    const src = sourceOf(it), st = src && Array.isArray(src.staves) ? src.staves : null;
+    if (st && st.includes(staff) && st.length < size) { best = it; size = st.length; }
+  }
+  return best;
 }
 
 async function updateScoreView() {
@@ -1000,7 +1019,7 @@ function safeSvg(text) {
 // Colour each notehead by the weight of its onset in the series of its staff.
 function colorScore() {
   const mode = $("scoreColor").value;
-  const seriesOf = (staff) => state.series.find((s) => s.source && Array.isArray(s.source.staves) && s.source.staves.includes(staff));
+  const seriesOf = (staff) => mostSpecific(state.series, (s) => s.source, staff);
   for (const n of scoreState.notes) {
     let color = "";
     if (mode !== "none") {
@@ -1075,8 +1094,9 @@ $("scoreView").addEventListener("click", (e) => {
   const g = e.target.closest && e.target.closest("g.note");
   const n = g && scoreState.byId.get(g.id);
   if (!n) return;
-  const p = state.panels.find((q) => q.s.source && Array.isArray(q.s.source.staves) && q.s.source.staves.includes(n.staff))
-         || player.panel || state.panels[0];
+  const cur = player.panel && state.panels.includes(player.panel) ? player.panel : null;
+  const p = (cur && mostSpecific([cur], (q) => q.s.source, n.staff))   // keep the series being played
+         || mostSpecific(state.panels, (q) => q.s.source, n.staff) || cur || state.panels[0];
   if (!p) return;
   setPosition(p, n.on);
   followCursor(p);
