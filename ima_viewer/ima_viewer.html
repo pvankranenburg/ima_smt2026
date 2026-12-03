@@ -375,7 +375,7 @@ tr:not(.has-note) td { color: var(--text-muted); }
       <p>Choose a file or drop it on the page. All processing happens in your browser; nothing is uploaded.</p>
       <p>Or load a file from the web: type or paste its address in the box and click <i>Load</i>, paste the
         address anywhere on the page (Ctrl/Cmd+V), or drop a link on the page. The browser can only download the
-        file if the website allows it: files on GitHub work (a link to the file's page on GitHub is turned into
+        file if the website allows it: files on GitHub work (links to a file's page on GitHub and "Copy link" links are turned into
         a link to the file itself); for other websites, download the file and drop it here.</p>
       <ul>
         <li><b>MIDI</b> (<code>.mid</code>) and <b>scores</b> &ndash; MusicXML (<code>.musicxml</code>, <code>.xml</code>,
@@ -755,8 +755,9 @@ async function loadUrl(text) {
   showError("");
   let url = parseUrl(text);
   if (!url) { showError("Not a web address (it must start with https:// or http://)."); return; }
-  // a GitHub page of a file -> the file itself
-  const gh = url.hostname === "github.com" && url.pathname.match(/^\/([^/]+)\/([^/]+)\/blob\/(.+)$/);
+  // GitHub links to a file (its page: .../blob/..., or "copy link": .../raw/...) -> the file itself on
+  // raw.githubusercontent.com (github.com redirects there, but its redirect does not allow CORS)
+  const gh = url.hostname === "github.com" && url.pathname.match(/^\/([^/]+)\/([^/]+)\/(?:blob|raw)\/(.+)$/);
   if (gh) url = new URL("https://raw.githubusercontent.com/" + gh[1] + "/" + gh[2] + "/" + gh[3]);
   const last = decodeURIComponent(url.pathname.split("/").pop() || "");
   const name = (url.searchParams.get("file") || last || url.hostname).split("/").pop();
